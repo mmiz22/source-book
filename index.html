@@ -630,6 +630,27 @@ main .wrap{padding-bottom:150px}
 
 
 /* RFQ tracker */
+.rfresp{border-top:1px solid var(--line)}
+.rfresp>summary{cursor:pointer;list-style:none;padding:9px 14px;font-size:.8rem;font-weight:600;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.rfresp>summary::-webkit-details-marker{display:none}
+.rfresp>summary::before{content:"▸";color:var(--muted);font-size:.8em}
+.rfresp[open]>summary::before{content:"▾"}
+.rfresp>summary span{font-weight:400;color:var(--muted);font-size:.76rem}
+.rfresp .rft{overflow-x:auto;padding:0 6px 8px}
+.rfresp table{width:100%;border-collapse:collapse;font-size:.82rem}
+.rfresp th{text-align:left;font-size:.66rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.rfresp td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.rfresp tr[data-open]{cursor:pointer}
+.rfresp tr[data-open]:hover{background:var(--hover)}
+.rfresp td.fc{font-weight:600;min-width:120px;max-width:200px}
+.rfresp td.it{color:var(--muted);min-width:180px}
+.rfresp td.it b{color:var(--fg);font-weight:600}
+.rfresp td.pr{font-weight:650;white-space:nowrap;text-align:right}
+.rfresp th.pr{text-align:right}
+.rfresp td.sm{white-space:nowrap;color:var(--muted);font-size:.76rem}
+.rfresp tr.low td.pr{color:#07a050}
+.rfresp tr.more td{color:var(--muted);font-size:.76rem;padding-top:2px}
+.rfresp tr.cont td{border-top:0}
 .rfhero{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:2px 0 14px;box-shadow:var(--shadow)}
 .rfhero .big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .rfhero .big b{font-size:1.7rem;line-height:1;letter-spacing:-.02em}
@@ -2663,6 +2684,14 @@ function renderRfqs(L){
     const bits=[e.sent?`Sent ${fmt(e.sent)}${e.sentVia?" · "+esc(e.sentVia):""}`:"", e.responded?`Replied ${fmt(e.responded)}`:"", qi, !qi&&arr(e.docIds).length?`${arr(e.docIds).length} file${arr(e.docIds).length>1?"s":""}`:""].filter(Boolean).join(" &nbsp;·&nbsp; ");
     const nt=(e.status==="waiting"||e.app)?clean(e.note).slice(0,150):"";
     return `<div class="rfrow" data-open="${esc(e.supplierId)}" tabindex="0" role="button"><div class="av" style="background:${avColor(label)}">${esc((String(label).match(/[A-Za-z0-9一-鿿]/)||["?"])[0].toUpperCase())}</div><div class="nm">${esc(label)}</div><span class="rfpill ${esc(e.status)}">${esc(LBL[e.status]||e.status)}${w!=null?` · ${ago(w)}`:""}</span><div class="dt">${bits||"No dates on record"}</div>${nt?`<div class="nt">${esc(nt)}</div>`:""}</div>`; };
+  const resp=(rows,kk)=>{ const F=rows.filter(e=>e.status==="quoted").map(e=>{ const ls=arr(e.quoteIds).flatMap(id=>{ const q=S.quotes.find(x=>x.id===id); return q?arr(q.lines).filter(l=>String(l.price??"").trim()!==""&&isFinite(parseFloat(l.price))).map(l=>({l,q,p:parseFloat(l.price)})):[]; }).sort((x,y)=>x.p-y.p); return {e,ls}; }).filter(x=>x.ls.length).sort((x,y)=>x.ls[0].p-y.ls[0].p||String(S.sup.get(x.e.supplierId)?.company||"").localeCompare(String(S.sup.get(y.e.supplierId)?.company||"")));
+    if(!F.length) return ""; const lo=F[0].ls[0].p, cur=c=>c&&c!=="USD"?c+" ":"$";
+    const qty=v=>{ const t=String(v||"").trim(), n=Number(t.replace(/,/g,"")); return t&&isFinite(n)&&n>=1000?(n%1000===0?n/1000+"K":n.toLocaleString()):t; };
+    const body=F.map(({e,ls})=>{ const nm=S.sup.get(e.supplierId)?.company||"Factory", show=ls.slice(0,3);
+      return show.map((x,i)=>{ const it=String(x.l.item||""), sku=String(x.l.sku||"").trim(), short=sku&&sku.length<=24&&!/[;:]/.test(sku)?sku:""; const txt=short&&it.toLowerCase().startsWith(short.toLowerCase())?it.slice(short.length).replace(/^[\s,–—-]+/,""):it; const terms=[x.q.incoterm,x.q.port].filter(Boolean).join(" ");
+        return `<tr data-open="${esc(e.supplierId)}" tabindex="0" class="${i?"cont":""}${x.p===lo?" low":""}"><td class="fc">${i?"":esc(nm)}</td><td class="it">${short?`<b>${esc(short)}</b> `:""}${esc(txt.length>84?txt.slice(0,82)+"…":txt)}</td><td class="pr">${cur(x.q.currency)}${x.p.toFixed(2)}</td><td class="sm">${esc(qty(x.l.moq))}</td><td class="sm">${esc(terms)}</td><td class="sm">${fmt(x.q.date)}</td></tr>`; }).join("")+(ls.length>3?`<tr data-open="${esc(e.supplierId)}" class="more cont"><td></td><td colspan="5">+ ${ls.length-3} more item${ls.length-3>1?"s":""}, up to $${ls[ls.length-1].p.toFixed(2)}</td></tr>`:""); }).join("");
+    const wt=rows.filter(e=>e.status!=="quoted").map(e=>S.sup.get(e.supplierId)?.company||"Factory");
+    return `<details class="rfresp" data-rfr="${esc(kk)}" ${S.rfrc?.has(kk)?"":(F.length<=12||S.rfro?.has(kk)?"open":"")}><summary>Responses by factory<span>${F.length} factor${F.length>1?"ies":"y"} with prices · lowest $${lo.toFixed(2)}${wt.length?` · no price yet from ${wt.length}`:""}</span></summary><div class="rft"><table><thead><tr><th>Factory</th><th>Item</th><th class="pr">Price</th><th>Qty</th><th>Terms</th><th>Date</th></tr></thead><tbody>${body}</tbody></table></div></details>`; };
   const facs=new Set(all.map(e=>e.supplierId)), progs=new Set(all.map(e=>e.program));
   const cnt=st=>all.filter(e=>e.status===st).length;
   const hero=`<div class="rfhero"><div class="big"><b>${progs.size}</b><span>RFQs sent to</span><b>${facs.size}</b><span>factories</span></div>${bar(all)}<div class="rfleg">${ST.filter(st=>cnt(st)).map(st=>`<button data-rst2="${st}" aria-pressed="${S.rfst===st}"><b>${cnt(st)}</b><span><i class="rfdot ${st}"></i>${LBL[st]}</span></button>`).join("")}</div></div>`;
@@ -2684,10 +2713,11 @@ function renderRfqs(L){
       const q=rows.filter(e=>e.status==="quoted").length, w=nw(rows);
       const meta=[S.rfgrp==="fac"?`${rows.length} RFQ${rows.length>1?"s":""}`:`${rows.length} factor${rows.length>1?"ies":"y"}`, q?`${q} quoted`:"", w?`${w} waiting`:"", g.latest?fmt(g.latest)+(g.latest.slice(0,4)!==String(new Date().getFullYear())?" "+g.latest.slice(0,4):""):""].filter(Boolean).join(" · ");
       const cap=S.rfopen?.has(g.kk)?rows.length:8;
-      return `<details class="rfg" data-rfk="${esc(g.kk)}" ${openOne||groups.length<=3||S.rfexp?.has(g.kk)?"open":""}><summary><span class="ttl">${esc(title)}</span>${chev}<span class="meta">${meta}</span>${bar(rows)}</summary>${S.rfgrp!=="fac"?BL.filter(b=>b.program===g.kk).map(b=>`<div class="rfginline"><span>Blank sheet: ${esc(b.name)}</span><button class="btn sm ghost" data-rfb="${esc(b.file)}" data-rfbn="${esc(b.name)}">Download</button></div>`).join(""):""}${rows.slice(0,cap).map(e=>row(e,S.rfgrp==="fac"?e.program:(S.sup.get(e.supplierId)?.company||"Factory"))).join("")}${rows.length>cap?`<button class="rfmore" data-rfmore="${esc(g.kk)}">Show ${rows.length-cap} more</button>`:""}</details>`; }).join(""):`<div class="empty"><strong>Nothing in this group</strong></div>`)+
+      return `<details class="rfg" data-rfk="${esc(g.kk)}" ${openOne||groups.length<=3||S.rfexp?.has(g.kk)?"open":""}><summary><span class="ttl">${esc(title)}</span>${chev}<span class="meta">${meta}</span>${bar(rows)}</summary>${S.rfgrp!=="fac"?resp(rows,g.kk):""}${S.rfgrp!=="fac"?BL.filter(b=>b.program===g.kk).map(b=>`<div class="rfginline"><span>Blank sheet: ${esc(b.name)}</span><button class="btn sm ghost" data-rfb="${esc(b.file)}" data-rfbn="${esc(b.name)}">Download</button></div>`).join(""):""}${rows.slice(0,cap).map(e=>row(e,S.rfgrp==="fac"?e.program:(S.sup.get(e.supplierId)?.company||"Factory"))).join("")}${rows.length>cap?`<button class="rfmore" data-rfmore="${esc(g.kk)}">Show ${rows.length-cap} more</button>`:""}</details>`; }).join(""):`<div class="empty"><strong>Nothing in this group</strong></div>`)+
     `<div class="note" style="margin:14px 4px">“Waiting” means an RFQ was sent and no quote from that factory is on file yet. Tap a row to open the factory.</div>`;
   L.querySelectorAll("details.rfg").forEach(d=>d.addEventListener("toggle",()=>{ S.rfexp=S.rfexp||new Set(); d.open?S.rfexp.add(d.dataset.rfk):S.rfexp.delete(d.dataset.rfk); }));
   L.querySelectorAll("[data-rfb]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); ev.preventDefault(); rfqBlankDl(b.dataset.rfb,b.dataset.rfbn,b); });
+  L.querySelectorAll("details.rfresp").forEach(d=>d.addEventListener("toggle",()=>{ S.rfro=S.rfro||new Set(); S.rfrc=S.rfrc||new Set(); if(d.open){ S.rfro.add(d.dataset.rfr); S.rfrc.delete(d.dataset.rfr); } else { S.rfrc.add(d.dataset.rfr); S.rfro.delete(d.dataset.rfr); } }));
   { const bd=L.querySelector("details.rfblank"); if(bd) bd.addEventListener("toggle",()=>{ S.rfbopen=bd.open; }); }
   L.querySelectorAll("[data-rfmore]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); S.rfopen=S.rfopen||new Set(); S.rfopen.add(b.dataset.rfmore); render(); });
   L.querySelectorAll("[data-rst2]").forEach(b=>b.onclick=()=>{ S.rfst=S.rfst===b.dataset.rst2?"all":b.dataset.rst2; render(); });
