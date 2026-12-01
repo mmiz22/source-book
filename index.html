@@ -644,6 +644,10 @@ main .wrap{padding-bottom:150px}
 .rfresp tr[data-open]:hover{background:var(--hover)}
 .rfresp td.fc{font-weight:600;min-width:120px;max-width:200px}
 .rfresp td.it{color:var(--muted);min-width:180px}
+.rfresp td.rpic{width:66px;min-width:66px;padding:6px 2px 6px 6px}
+.rfresp td.rpic img,.rfresp td.rpic i{display:block;width:60px;height:60px;border-radius:8px;object-fit:contain;background:#fff;border:1px solid var(--line)}
+.rfresp td.rpic i{background:var(--sunk);border:0}
+@media (max-width:560px){.rfresp td.fc{min-width:90px}.rfresp td.it{min-width:150px}}
 .rfresp td.it b{color:var(--fg);font-weight:600}
 .rfresp td.pr{font-weight:650;white-space:nowrap;text-align:right}
 .rfresp th.pr{text-align:right}
@@ -676,6 +680,7 @@ details.rfg>summary:hover{background:var(--pane)}
 .rfrow{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:1px 10px;padding:10px 14px;border-top:1px solid var(--line);cursor:pointer;align-items:center}
 .rfrow:hover{background:var(--hover)}
 .rfrow .av{grid-row:1/3;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:650;font-size:.9rem}
+.rfrow img.av.pic{object-fit:contain;background:#fff;border:1px solid var(--line)}
 .rfrow .nm{font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rfrow .dt{grid-column:2/-1;font-size:.76rem;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rfrow .dt b{color:var(--fg);font-weight:600}
@@ -2683,15 +2688,16 @@ function renderRfqs(L){
   const row=(e,label)=>{ const qi=qinfo(e); const w=e.status==="waiting"&&e.sent?days(e.sent):null;
     const bits=[e.sent?`Sent ${fmt(e.sent)}${e.sentVia?" · "+esc(e.sentVia):""}`:"", e.responded?`Replied ${fmt(e.responded)}`:"", qi, !qi&&arr(e.docIds).length?`${arr(e.docIds).length} file${arr(e.docIds).length>1?"s":""}`:""].filter(Boolean).join(" &nbsp;·&nbsp; ");
     const nt=(e.status==="waiting"||e.app)?clean(e.note).slice(0,150):"";
-    return `<div class="rfrow" data-open="${esc(e.supplierId)}" tabindex="0" role="button"><div class="av" style="background:${avColor(label)}">${esc((String(label).match(/[A-Za-z0-9一-鿿]/)||["?"])[0].toUpperCase())}</div><div class="nm">${esc(label)}</div><span class="rfpill ${esc(e.status)}">${esc(LBL[e.status]||e.status)}${w!=null?` · ${ago(w)}`:""}</span><div class="dt">${bits||"No dates on record"}</div>${nt?`<div class="nt">${esc(nt)}</div>`:""}</div>`; };
+    const pic=arr(e.quoteIds).flatMap(id=>arr(S.quotes.find(x=>x.id===id)?.lines)).find(l=>l.img)?.img;
+    return `<div class="rfrow" data-open="${esc(e.supplierId)}" tabindex="0" role="button">${pic?`<img class="av pic" src="${esc(pic)}" alt="" loading="lazy">`:`<div class="av" style="background:${avColor(label)}">${esc((String(label).match(/[A-Za-z0-9一-鿿]/)||["?"])[0].toUpperCase())}</div>`}<div class="nm">${esc(label)}</div><span class="rfpill ${esc(e.status)}">${esc(LBL[e.status]||e.status)}${w!=null?` · ${ago(w)}`:""}</span><div class="dt">${bits||"No dates on record"}</div>${nt?`<div class="nt">${esc(nt)}</div>`:""}</div>`; };
   const resp=(rows,kk)=>{ const F=rows.filter(e=>e.status==="quoted").map(e=>{ const ls=arr(e.quoteIds).flatMap(id=>{ const q=S.quotes.find(x=>x.id===id); return q?arr(q.lines).filter(l=>String(l.price??"").trim()!==""&&isFinite(parseFloat(l.price))).map(l=>({l,q,p:parseFloat(l.price)})):[]; }).sort((x,y)=>x.p-y.p); return {e,ls}; }).filter(x=>x.ls.length).sort((x,y)=>x.ls[0].p-y.ls[0].p||String(S.sup.get(x.e.supplierId)?.company||"").localeCompare(String(S.sup.get(y.e.supplierId)?.company||"")));
     if(!F.length) return ""; const lo=F[0].ls[0].p, cur=c=>c&&c!=="USD"?c+" ":"$";
     const qty=v=>{ const t=String(v||"").trim(), n=Number(t.replace(/,/g,"")); return t&&isFinite(n)&&n>=1000?(n%1000===0?n/1000+"K":n.toLocaleString()):t; };
     const body=F.map(({e,ls})=>{ const nm=S.sup.get(e.supplierId)?.company||"Factory", show=ls.slice(0,3);
       return show.map((x,i)=>{ const it=String(x.l.item||""), sku=String(x.l.sku||"").trim(), short=sku&&sku.length<=24&&!/[;:]/.test(sku)?sku:""; const txt=short&&it.toLowerCase().startsWith(short.toLowerCase())?it.slice(short.length).replace(/^[\s,–—-]+/,""):it; const terms=[x.q.incoterm,x.q.port].filter(Boolean).join(" ");
-        return `<tr data-open="${esc(e.supplierId)}" tabindex="0" class="${i?"cont":""}${x.p===lo?" low":""}"><td class="fc">${i?"":esc(nm)}</td><td class="it">${short?`<b>${esc(short)}</b> `:""}${esc(txt.length>84?txt.slice(0,82)+"…":txt)}</td><td class="pr">${cur(x.q.currency)}${x.p.toFixed(2)}</td><td class="sm">${esc(qty(x.l.moq))}</td><td class="sm">${esc(terms)}</td><td class="sm">${fmt(x.q.date)}</td></tr>`; }).join("")+(ls.length>3?`<tr data-open="${esc(e.supplierId)}" class="more cont"><td></td><td colspan="5">+ ${ls.length-3} more item${ls.length-3>1?"s":""}, up to $${ls[ls.length-1].p.toFixed(2)}</td></tr>`:""); }).join("");
+        return `<tr data-open="${esc(e.supplierId)}" tabindex="0" class="${i?"cont":""}${x.p===lo?" low":""}"><td class="fc">${i?"":esc(nm)}</td><td class="rpic">${x.l.img?`<img src="${esc(x.l.img)}" alt="" loading="lazy">`:`<i></i>`}</td><td class="it">${short?`<b>${esc(short)}</b> `:""}${esc(txt.length>84?txt.slice(0,82)+"…":txt)}</td><td class="pr">${cur(x.q.currency)}${x.p.toFixed(2)}</td><td class="sm">${esc(qty(x.l.moq))}</td><td class="sm">${esc(terms)}</td><td class="sm">${fmt(x.q.date)}</td></tr>`; }).join("")+(ls.length>3?`<tr data-open="${esc(e.supplierId)}" class="more cont"><td></td><td></td><td colspan="5">+ ${ls.length-3} more item${ls.length-3>1?"s":""}, up to $${ls[ls.length-1].p.toFixed(2)}</td></tr>`:""); }).join("");
     const wt=rows.filter(e=>e.status!=="quoted").map(e=>S.sup.get(e.supplierId)?.company||"Factory");
-    return `<details class="rfresp" data-rfr="${esc(kk)}" ${S.rfrc?.has(kk)?"":(F.length<=12||S.rfro?.has(kk)?"open":"")}><summary>Responses by factory<span>${F.length} factor${F.length>1?"ies":"y"} with prices · lowest $${lo.toFixed(2)}${wt.length?` · no price yet from ${wt.length}`:""}</span></summary><div class="rft"><table><thead><tr><th>Factory</th><th>Item</th><th class="pr">Price</th><th>Qty</th><th>Terms</th><th>Date</th></tr></thead><tbody>${body}</tbody></table></div></details>`; };
+    return `<details class="rfresp" data-rfr="${esc(kk)}" ${S.rfrc?.has(kk)?"":(F.length<=12||S.rfro?.has(kk)?"open":"")}><summary>Responses by factory<span>${F.length} factor${F.length>1?"ies":"y"} with prices · lowest $${lo.toFixed(2)}${wt.length?` · no price yet from ${wt.length}`:""}</span></summary><div class="rft"><table><thead><tr><th>Factory</th><th></th><th>Item</th><th class="pr">Price</th><th>Qty</th><th>Terms</th><th>Date</th></tr></thead><tbody>${body}</tbody></table></div></details>`; };
   const facs=new Set(all.map(e=>e.supplierId)), progs=new Set(all.map(e=>e.program));
   const cnt=st=>all.filter(e=>e.status===st).length;
   const hero=`<div class="rfhero"><div class="big"><b>${progs.size}</b><span>RFQs sent to</span><b>${facs.size}</b><span>factories</span></div>${bar(all)}<div class="rfleg">${ST.filter(st=>cnt(st)).map(st=>`<button data-rst2="${st}" aria-pressed="${S.rfst===st}"><b>${cnt(st)}</b><span><i class="rfdot ${st}"></i>${LBL[st]}</span></button>`).join("")}</div></div>`;
