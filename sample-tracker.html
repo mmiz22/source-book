@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Sample Bin Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a stockroom tool. One column, big scan target on top, shelf-label chips for bins, mono for anything you scan. */
+:root {
+  --paper: #f3f4f1;
+  --card: #ffffff;
+  --ink: #18211f;
+  --muted: #5d6b67;
+  --line: #d5dad6;
+  --accent: #c8430b;
+  --accent-ink: #ffffff;
+  --chip: #1d3b36;
+  --chip-ink: #f1f6f3;
+  --good: #1f7a4d;
+  --warn: #9a6200;
+  --bad: #b3261e;
+  --tint: #e8ece8;
+  --display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #121816; --card: #1b2321; --ink: #e9efec; --muted: #9aa9a4; --line: #313c39;
+    --accent: #f0703a; --accent-ink: #1a0d06; --chip: #cfe6de; --chip-ink: #10201c;
+    --good: #5fc592; --warn: #e2b04a; --bad: #f08a80; --tint: #232d2a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #121816; --card: #1b2321; --ink: #e9efec; --muted: #9aa9a4; --line: #313c39;
+  --accent: #f0703a; --accent-ink: #1a0d06; --chip: #cfe6de; --chip-ink: #10201c;
+  --good: #5fc592; --warn: #e2b04a; --bad: #f08a80; --tint: #232d2a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 16px/1.45 var(--body); }
+.wrap { max-width: 860px; margin: 0 auto; padding: 16px 16px 80px; display: flex; flex-direction: column; gap: 16px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: uppercase; margin: 0; }
+h2 { font: 700 22px/1.1 var(--display); letter-spacing: .02em; text-transform: uppercase; margin: 0; text-wrap: balance; }
+h3 { font: 600 15px/1.2 var(--body); margin: 0; }
+.counts { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+nav.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--ink); overflow-x: auto; }
+nav.tabs a { font: 600 18px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; text-decoration: none; color: var(--muted); padding: 10px 14px; border-radius: 6px 6px 0 0; white-space: nowrap; }
+nav.tabs a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row > .grow { flex: 1 1 200px; min-width: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.mono { font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }
+button, .btn { font: 600 15px/1 var(--body); border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 11px 14px; border-radius: 8px; cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.danger { color: var(--bad); }
+button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 8px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+input[type="text"], input[type="search"], input[type="number"], input[type="date"], select, textarea {
+  font: 16px var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0;
+}
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); flex: 1 1 200px; min-width: 0; }
+.seg { display: inline-flex; border: 1px solid var(--ink); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+#scanInput { font: 600 22px var(--mono); padding: 14px; border: 2px solid var(--ink); }
+.chip { display: inline-block; font: 600 14px/1 var(--mono); background: var(--chip); color: var(--chip-ink); padding: 6px 9px; border-radius: 4px; white-space: nowrap; }
+.pill { display: inline-block; font: 600 12px/1 var(--body); padding: 5px 8px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.gone { color: var(--muted); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); } .pill.good { color: var(--good); }
+.result { border-left: 6px solid var(--muted); background: var(--tint); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.result.good { border-color: var(--good); } .result.warn { border-color: var(--warn); } .result.bad { border-color: var(--bad); }
+.result .big { font: 700 26px/1.1 var(--display); letter-spacing: .01em; }
+.where { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.where .chip { font-size: 22px; padding: 10px 14px; }
+ul.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+ul.list li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+ul.list li:first-child { border-top: 0; }
+ul.list li.click { cursor: pointer; }
+ul.list li .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+ul.list li .name { font-weight: 600; overflow-wrap: anywhere; }
+.thumb { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--tint); flex: 0 0 44px; }
+.photo { max-width: 100%; max-height: 300px; border-radius: 8px; align-self: flex-start; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.bincard { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--card); cursor: pointer; text-align: left; font-weight: 400; }
+.bincard .n { font: 700 24px/1 var(--display); font-variant-numeric: tabular-nums; }
+.overlay { position: fixed; inset: 0; background: rgba(10, 16, 14, .55); display: flex; align-items: flex-start; justify-content: center; padding: 16px; overflow-y: auto; z-index: 10; }
+.sheet { background: var(--card); border-radius: 12px; padding: 18px; width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 14px; margin: 24px 0; }
+.dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 15px; margin: 0; }
+.dl dt { color: var(--muted); } .dl dd { margin: 0; overflow-wrap: anywhere; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 12px 16px; border-radius: 8px; max-width: calc(100% - 32px); z-index: 20; font-weight: 500; }
+.banner { background: var(--tint); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.labelprev { background: #fff; color: #000; border: 1px dashed #999; border-radius: 6px; padding: 8px; text-align: center; font: 600 13px var(--mono); overflow: hidden; }
+.labelprev svg { max-width: 100%; height: 48px; }
+.labelprev .nm { font: 400 11px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 65ch; }
+.hide { display: none !important; }
+.camwrap { position: relative; border-radius: 10px; overflow: hidden; background: #000; max-height: 46vh; }
+.camwrap video { display: block; width: 100%; max-height: 46vh; object-fit: cover; }
+.camframe { position: absolute; inset: 14% 12%; border: 3px solid rgba(255,255,255,.85); border-radius: 12px; box-shadow: 0 0 0 2000px rgba(0,0,0,.18); pointer-events: none; }
+.camframe.hit { border-color: #4ade80; }
+.checks { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+.checks label { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.checks label:first-child { border-top: 0; }
+@media (prefers-reduced-motion: no-preference) { .result { animation: pop .18s ease-out; } }
+@keyframes pop { from { transform: scale(.985); } to { transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Sample Bin Tracker</h1>
+    <div class="row" style="gap:6px"><span class="counts" id="counts">Connecting…</span><button class="quiet" id="aiBtn">Form reading</button><button class="quiet" id="outBtn">Sign out</button></div>
+  </header>
+  <div class="banner hide" id="banner"></div>
+  <nav class="tabs" id="tabs">
+    <a href="#scan">Scan</a><a href="#samples">Samples</a><a href="#categories">Categories</a><a href="#factories">Factories</a><a href="#bins">Bins</a><a href="#labels">Labels</a><a href="#activity">Activity</a>
+  </nav>
+
+  <section id="v-scan" class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="seg" role="group" aria-label="Scan mode">
+        <button id="modeFind" aria-pressed="true">Find</button>
+        <button id="modePut" aria-pressed="false">Put away</button>
+      </div>
+      <div id="activeBin" class="row small"></div>
+    </div>
+    <div class="row">
+      <input class="grow" type="text" id="scanInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scan or type a barcode" aria-label="Barcode">
+      <button id="scanGo">Look up</button>
+      <button id="camBtn" class="primary">Start camera</button>
+      <button id="photoBtn">Photo</button>
+      <button id="bulkBtn">Bulk scan</button>
+      <input type="file" id="camFile" accept="image/*" capture="environment" class="hide">
+      <input type="file" id="bulkFile" accept="image/*" capture="environment" class="hide">
+    </div>
+    <div id="camBox" class="hide">
+      <div class="camwrap"><video id="camVideo" playsinline muted></video><div class="camframe"></div></div>
+      <div class="row small" style="justify-content:space-between"><span class="muted" id="camMsg">Point the camera at a label. It reads by itself.</span><button class="quiet" id="camStop">Stop camera</button></div>
+    </div>
+    <div class="small muted" id="scanHint"></div>
+    <div id="scanResult"></div>
+    <ul class="list small" id="scanLog"></ul>
+  </section>
+
+  <section id="v-samples" class="card hide">
+    <div class="row">
+      <input class="grow" type="search" id="q" placeholder="Search name, barcode, factory, item no., bin" aria-label="Search samples">
+      <select id="flCat" style="flex:0 1 190px" aria-label="Filter by category"></select>
+      <select id="flFactory" style="flex:0 1 190px" aria-label="Filter by factory"></select>
+      <select id="fSrc2" style="flex:0 1 170px" aria-label="Filter by sample type">
+        <option value="">Factory and store</option><option value="factory">Factory samples</option><option value="store">Store bought</option>
+      </select>
+      <select id="fProgram" style="flex:0 1 190px" aria-label="Filter by program"></select>
+      <select id="fWhere" style="flex:0 1 150px" aria-label="Filter by location">
+        <option value="">All current samples</option><option value="in">In a bin</option><option value="none">No bin yet</option><option value="expected">Expected, not received</option><option value="out">Checked out</option><option value="gone">No longer here</option>
+      </select>
+      <select id="fSort" style="flex:0 1 190px" aria-label="Sort samples">
+        <option value="name">Sort by name</option><option value="new">Newest received first</option><option value="old">Oldest received first</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="primary" id="addSample">Add sample</button>
+      <button id="formBtn">Add from factory form</button>
+      <button id="importBtn">Import a list</button>
+      <button id="exportCsv">Download list (CSV)</button>
+      <span class="muted small" id="sampleCount"></span>
+    </div>
+    <ul class="list" id="sampleList"></ul>
+  </section>
+
+  <section id="v-categories" class="card hide">
+    <h2>Categories</h2>
+    <p class="small muted" style="margin:0;max-width:65ch">Each category has a short prefix. Barcodes the program makes for that category are numbered with it, like HP-0001, HP-0002.</p>
+    <div class="row">
+      <label class="f">Category name<input type="text" id="catName" placeholder="Headphones"></label>
+      <label class="f" style="flex:0 1 130px">Prefix<input type="text" id="catPrefix" autocapitalize="characters" maxlength="5" placeholder="HP"></label>
+      <button class="primary" id="catAdd" style="align-self:flex-end">Add category</button>
+    </div>
+    <ul class="list" id="catList"></ul>
+  </section>
+
+  <section id="v-factories" class="card hide">
+    <h2>Samples by factory</h2>
+    <ul class="list" id="facList"></ul>
+    <h2 id="storeHead">Store-bought samples by store</h2>
+    <ul class="list" id="storeList"></ul>
+  </section>
+
+  <section id="v-bins" class="card hide">
+    <h2>Bins</h2>
+    <div class="row">
+      <label class="f" style="flex:0 1 150px">Bin code<input type="text" id="binCode" autocapitalize="characters" placeholder="BIN-A01"></label>
+      <label class="f">Where it is (optional)<input type="text" id="binLoc" placeholder="Shelf A, row 1"></label>
+      <button class="primary" id="binAdd" style="align-self:flex-end">Add bin</button>
+    </div>
+    <details>
+      <summary class="small" style="cursor:pointer">Add a run of bins at once</summary>
+      <div class="row" style="margin-top:10px">
+        <label class="f" style="flex:0 1 130px">Prefix<input type="text" id="runPrefix" value="BIN-A"></label>
+        <label class="f" style="flex:0 1 100px">From<input type="number" id="runFrom" value="1" min="0"></label>
+        <label class="f" style="flex:0 1 100px">To<input type="number" id="runTo" value="10" min="0"></label>
+        <button id="runAdd" style="align-self:flex-end">Create bins</button>
+      </div>
+    </details>
+    <div class="grid" id="binGrid"></div>
+  </section>
+
+  <section id="v-labels" class="card hide">
+    <h2>Print barcode labels</h2>
+    <p class="small muted" style="margin:0;max-width:65ch">Pick what needs a label, download the PDF, and print it at 100% scale (not “fit to page”) on the matching label stock.</p>
+    <div class="row">
+      <label class="f" style="flex:0 1 300px">Label stock
+        <select id="lblFormat">
+          <option value="5160">Avery 5160: 1 × 2⅝ in, 30 per sheet (samples)</option>
+          <option value="5163">Avery 5163: 2 × 4 in, 10 per sheet (bins)</option>
+          <option value="roll">Label printer roll: 2¼ × 1¼ in, one per page</option>
+        </select>
+      </label>
+      <label class="f" style="flex:0 1 190px">Show
+        <select id="lblShow"><option value="need">Bins + samples without a barcode</option><option value="bins">Bins only</option><option value="all">Everything</option></select>
+      </label>
+    </div>
+    <div class="row small"><button class="quiet" id="lblAll">Select all</button><button class="quiet" id="lblNone">Select none</button><span class="muted" id="lblCount"></span></div>
+    <div class="checks" id="lblChecks"></div>
+    <div class="row"><button class="primary" id="lblPdf">Download label PDF</button><button id="lblXlsx">Download Excel for Supvan app</button><span class="small muted" id="lblMsg"></span></div>
+    <p class="small muted" style="margin:0;max-width:65ch">Supvan label maker: download the Excel file, then in the Katasymbol app use its Excel import to batch print. Set the label's barcode to the Barcode column and its text to the Name column.</p>
+    <h3>Print straight to the Supvan T50M</h3>
+    <p class="small muted" style="margin:0;max-width:65ch">Opens the print page with the selected labels loaded. On an iPhone it then asks to open in Bluefy: tap Open. There you tap Connect printer, pick the printer, and print.</p>
+    <div class="row"><a class="btn primary" id="supvanLink" href="print-labels.html" style="text-decoration:none;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)">Print on Supvan</a><button id="supvanCopy">Copy print link</button><span class="small muted" id="supvanMsg"></span></div>
+    <h3>Label pictures for the Katasymbol app (T50M / T50M Pro)</h3>
+    <p class="small muted" style="margin:0;max-width:65ch">Each label is saved as a finished picture: code, name and details already laid out. In the Katasymbol app, start a label of the same size, add the picture with its Image tool, stretch it to fill the label, and print. Nothing to design in the app.</p>
+    <div class="row">
+      <label class="f" style="flex:0 1 210px">Label size (check the roll's box)
+        <select id="picSize"><option value="50x30">50 × 30 mm</option><option value="40x30">40 × 30 mm</option><option value="30x20">30 × 20 mm</option><option value="50x50">50 × 50 mm</option><option value="50x80">50 × 80 mm</option><option value="40x60">40 × 60 mm</option><option value="custom">Other size…</option></select>
+      </label>
+      <label class="f hide" id="picWf" style="flex:0 1 110px">Width mm<input type="number" id="picW" value="50" min="12" max="100"></label>
+      <label class="f hide" id="picHf" style="flex:0 1 110px">Height mm<input type="number" id="picH" value="30" min="10" max="150"></label>
+      <label class="f" style="flex:0 1 170px">Code type
+        <select id="picType"><option value="qr">QR code (best for phone)</option><option value="bar">Barcode</option></select>
+      </label>
+      <button class="primary" id="picGo" style="align-self:flex-end">Download label pictures</button>
+    </div>
+    <div class="row" id="picPrev" style="align-items:flex-start"></div>
+    <h3>Preview of the PDF labels</h3>
+    <div class="labels" id="lblPrev"></div>
+  </section>
+
+  <section id="v-activity" class="card hide">
+    <h2>Recent moves</h2>
+    <ul class="list" id="actList"></ul>
+  </section>
+</div>
+<div id="overlayHost"></div>
+<div id="toastHost"></div>
+
+<script src="tracker-shim.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+(function () {
+"use strict";
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  if (props) for (const k in props) {
+    const v = props[k];
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "text") n.textContent = v;
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return n;
+}
+const S = { samples: new Map(), bins: new Map(), cats: new Map(), mode: "find", activeBin: "", gotSamples: false, gotBins: false, readOnly: false, result: null, detailId: null };
+let db = null, userApi = null, downloads = null, sampleApi = null, uid = null;
+const names = {};
+
+/* ---------- ids and codes ---------- */
+const enc = code => "c-" + Array.from(code).map(c => /[A-Za-z0-9_-]/.test(c) ? c : "~" + c.codePointAt(0).toString(16) + ".").join("");
+const cleanCode = v => String(v || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60);
+const binKey = code => enc(cleanCode(code).toUpperCase());
+function newSampleCode() {
+  const a = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  for (;;) { let c = "S-"; for (let i = 0; i < 6; i++) c += a[Math.floor(Math.random() * a.length)]; if (!S.samples.has(enc(c))) return c; }
+}
+const catKey = name => enc(String(name || "").trim().toLowerCase());
+const prefixOf = name => { const c = name ? S.cats.get(catKey(name)) : null; return c && c.prefix ? c.prefix : ""; };
+function nextCode(prefix) {
+  if (!prefix) return newSampleCode();
+  const re = new RegExp("^" + prefix + "-(\\d+)$"); let max = 0;
+  for (const x of S.samples.values()) { const m = re.exec(x.code || ""); if (m) max = Math.max(max, +m[1]); }
+  for (;;) { max++; const c = prefix + "-" + String(max).padStart(4, "0"); if (!S.samples.has(enc(c)) && !S.bins.has(binKey(c))) return c; }
+}
+function autoPrefix(name) {
+  const L = String(name).toUpperCase().replace(/[^A-Z0-9]/g, ""), taken = new Set([...S.cats.values()].map(c => c.prefix).concat(["S", "BIN"]));
+  const tries = [L.slice(0, 3), L.slice(0, 2), L.slice(0, 1) + L.slice(2, 4), L.slice(0, 4)].filter(Boolean);
+  for (const t of tries) if (!taken.has(t)) return t;
+  for (let i = 2; ; i++) { const t = (L.slice(0, 3) || "CAT") + i; if (!taken.has(t)) return t; }
+}
+async function addCat(name, prefix) {
+  name = String(name || "").trim().slice(0, 40); prefix = String(prefix || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
+  if (!name) { toast("Type a category name."); return false; }
+  if (S.cats.has(catKey(name))) { toast(name + " already exists."); return false; }
+  if (!prefix) prefix = autoPrefix(name);
+  if (prefix === "S" || prefix === "BIN" || [...S.cats.values()].some(c => c.prefix === prefix)) { toast("The prefix " + prefix + " is already used. Pick another."); return false; }
+  try { await db.doc("cats/" + catKey(name)).set({ name, prefix, createdAt: Date.now() }); return true; } catch (e) { writeFailed(e); return false; }
+}
+const catNames = () => [...S.cats.values()].map(c => c.name).sort((a, b) => a.localeCompare(b));
+const samplesIn = code => [...S.samples.values()].filter(s => s.bin === code);
+const fmtTime = t => t ? new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const okDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
+const fmtDate = v => okDate(v) ? new Date(v + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+const GONE = { customer: "Sent to customer", factory: "Returned to factory", discarded: "Discarded", other: "No longer here" };
+const qtyOf = s => Math.min(99999, Math.max(1, parseInt(s.qty, 10) || 1));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const isStore = s => s.src === "store";
+const fld = (label, input) => el("label", { class: "f" }, label, input);
+const who = id => id ? (names[id] || "Someone") : "Someone";
+
+/* ---------- toast / banner ---------- */
+let toastTimer;
+function toast(msg) {
+  const h = $("toastHost"); h.replaceChildren(el("div", { class: "toast", role: "status", text: msg }));
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => h.replaceChildren(), 3500);
+}
+function banner(msg) { const b = $("banner"); b.textContent = msg || ""; b.classList.toggle("hide", !msg); }
+function writeFailed(e) {
+  if (e && e.code === "invalid_argument") { S.readOnly = true; banner("That change couldn't be saved. Reload the page and try again."); toast("Not saved."); }
+  else if (e && e.code === "quota_exceeded") toast("Not saved: storage is full. Delete old samples first.");
+  else toast("Not saved. Check your connection and try again.");
+}
+
+/* ---------- data ---------- */
+async function start() {
+  const C = window.claude;
+  if (!C || !C.use) { banner("The storage layer didn't load. Check your connection and reload."); $("counts").textContent = "Not connected"; return; }
+  const loadTimer = setTimeout(() => { if (!S.gotSamples) banner("Still trying to reach your inventory. Check your connection."); }, 10000);
+  [db, userApi, downloads, sampleApi] = await Promise.all([C.use("db"), C.use("user"), C.use("downloads"), C.use("sample")]);
+  if (!db) { clearTimeout(loadTimer); banner("Your inventory can't be reached. Check your connection and reload."); $("counts").textContent = "Not connected"; return; }
+  $("aiBtn").textContent = C.formReadingOn && C.formReadingOn() ? "Form reading: on" : "Form reading"; $("aiBtn").onclick = () => C.formReading(); $("outBtn").onclick = () => C.signOut();
+  if (userApi) { try { uid = await userApi.id(); const me = await userApi.me(); if (me && me.name && uid) names[uid] = me.name; } catch (e) {} }
+  const onErr = () => { clearTimeout(loadTimer); banner("Lost the connection to your inventory. Reopen this page to reconnect."); };
+  db.collection("samples").onSnapshot(snap => {
+    S.samples = new Map(snap.docs.map(d => [d.id, d.data()]));
+    if (!snap.metadata.fromCache) { clearTimeout(loadTimer); if (!S.readOnly) banner(""); }
+    S.gotSamples = true; resolveNames(); renderAll();
+  }, onErr);
+  db.collection("cats").onSnapshot(snap => { S.cats = new Map(snap.docs.map(d => [d.id, d.data()])); renderAll(); }, () => {});
+  db.collection("bins").onSnapshot(snap => {
+    S.bins = new Map(snap.docs.map(d => [d.id, d.data()]));
+    S.gotBins = true; renderAll();
+  }, onErr);
+}
+let namePending = false;
+async function resolveNames() {
+  if (!userApi || namePending) return;
+  const ids = new Set();
+  for (const s of S.samples.values()) { (s.history || []).forEach(h => h.by && ids.add(h.by)); if (s.out && s.out.by) ids.add(s.out.by); }
+  const need = [...ids].filter(i => !(i in names));
+  if (!need.length) return;
+  namePending = true;
+  try { const ps = await userApi.profiles(need); need.forEach(i => { names[i] = (ps && ps[i] && ps[i].name) || ""; }); renderAll(); } catch (e) {}
+  namePending = false;
+}
+function hist(s, entry) { return [Object.assign({ t: Date.now(), by: uid || "" }, entry)].concat(s.history || []).slice(0, 40); }
+async function moveSample(id, toBin) {
+  const s = S.samples.get(id); if (!s) return false;
+  const u = { bin: toBin, out: null, gone: null, updatedAt: Date.now(), history: hist(s, { a: "move", from: s.bin || "", to: toBin, note: s.expected && toBin ? "received" : "" }) };
+  if (s.expected && toBin) { u.expected = false; u.received = today(); }
+  try { await db.doc("samples/" + id).update(u); return true; }
+  catch (e) { writeFailed(e); return false; }
+}
+async function checkOut(id, note) {
+  const s = S.samples.get(id); if (!s) return false;
+  try { await db.doc("samples/" + id).update({ bin: "", out: { by: uid || "", at: Date.now(), note: note || "" }, updatedAt: Date.now(), history: hist(s, { a: "out", from: s.bin || "", to: "", note: note || "" }) }); return true; }
+  catch (e) { writeFailed(e); return false; }
+}
+
+async function markReceived(id) {
+  const s = S.samples.get(id); if (!s) return false;
+  try { await db.doc("samples/" + id).update({ expected: false, received: today(), updatedAt: Date.now(), history: hist(s, { a: "recv", from: "", to: "" }) }); return true; }
+  catch (e) { writeFailed(e); return false; }
+}
+async function markGone(id, how, note) {
+  const s = S.samples.get(id); if (!s) return false;
+  try { await db.doc("samples/" + id).update({ bin: "", out: null, gone: { how, note: note || "", by: uid || "", at: Date.now() }, updatedAt: Date.now(), history: hist(s, { a: "gone", from: s.bin || "", to: "", how, note: note || "" }) }); return true; }
+  catch (e) { writeFailed(e); return false; }
+}
+async function splitSample(id, n, toBin) {
+  const s = S.samples.get(id); if (!s) return false;
+  const q = qtyOf(s); if (!(n >= 1 && n < q)) { toast("Enter a number from 1 to " + (q - 1) + "."); return false; }
+  const code = nextCode(prefixOf(s.cat)), nid = enc(code), now = Date.now();
+  const copy = Object.assign({}, s, { code, gen: true, qty: n, bin: toBin, out: null, gone: null, createdAt: now, updatedAt: now, history: hist({}, { a: "add", from: "", to: toBin, note: "split from " + s.code }) });
+  try {
+    if (s.thumb) { const p = await db.doc("photos/" + id).get(); if (p.exists) await db.doc("photos/" + nid).set({ data: p.data().data }); }
+    await db.doc("samples/" + nid).set(copy);
+    await db.doc("samples/" + id).update({ qty: q - n, updatedAt: now, history: hist(s, { a: "split", from: s.bin || "", to: toBin, n, code }) });
+    return code;
+  } catch (e) { writeFailed(e); return false; }
+}
+
+/* ---------- routing ---------- */
+const VIEWS = ["scan", "samples", "categories", "factories", "bins", "labels", "activity"];
+function currentView() { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : "scan"; }
+function route() {
+  const v = currentView();
+  VIEWS.forEach(n => $("v-" + n).classList.toggle("hide", n !== v));
+  document.querySelectorAll("#tabs a").forEach(a => { if (a.getAttribute("href") === "#" + v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  renderAll();
+  if (v === "scan" && matchMedia("(pointer: fine)").matches) $("scanInput").focus();
+}
+window.addEventListener("hashchange", route);
+
+function renderAll() {
+  const out = [...S.samples.values()].filter(s => s.out).length, exp = [...S.samples.values()].filter(s => s.expected && !s.gone).length, here = [...S.samples.values()].filter(s => !s.gone && !s.expected).length;
+  if (S.gotSamples) $("counts").textContent = here + " samples · " + S.bins.size + " bins" + (exp ? " · " + exp + " expected" : "") + (out ? " · " + out + " checked out" : "");
+  const v = currentView();
+  if (v === "scan") renderScan();
+  if (v === "samples") renderSamples();
+  if (v === "categories") renderCats();
+  if (v === "factories") renderFactories();
+  if (v === "bins") renderBins();
+  if (v === "labels") renderLabels();
+  if (v === "activity") renderActivity();
+  if (S.detailId) renderDetail();
+}
+
+/* ---------- shared bits ---------- */
+function whereNode(s, big) {
+  if (s.gone) return el("span", { class: "pill gone", text: GONE[s.gone.how] || GONE.other });
+  if (s.expected) return el("span", { class: "pill warn", text: "Expected, not received" });
+  if (s.out) return el("span", { class: "pill warn", text: "Checked out · " + who(s.out.by) });
+  if (s.bin) return el("span", { class: "chip", text: s.bin });
+  return el("span", { class: "pill bad", text: "No bin yet" });
+}
+function binLoc(code) { const b = S.bins.get(binKey(code)); return b && b.loc ? b.loc : ""; }
+function sampleRow(id, s) {
+  return el("li", { class: "click", tabindex: "0", onclick: () => openDetail(id), onkeydown: e => { if (e.key === "Enter") openDetail(id); } },
+    s.thumb && /^data:image\//.test(s.thumb) ? el("img", { class: "thumb", src: s.thumb, alt: "" }) : el("div", { class: "thumb" }),
+    el("div", { class: "main" },
+      el("span", { class: "name", text: s.name || "(no name)" }),
+      el("span", { class: "small muted" }, el("span", { class: "mono", text: s.code }), [s.cat, qtyOf(s) > 1 ? "qty " + qtyOf(s) : "", isStore(s) ? "store bought" + (s.store ? " at " + s.store : "") : "", s.factory, s.itemNo, s.program, s.received ? "received " + fmtDate(s.received) : ""].filter(Boolean).map(x => " · " + x).join(""))),
+    whereNode(s));
+}
+
+/* ---------- scan ---------- */
+function setMode(m) {
+  S.mode = m; if (m === "find") S.activeBin = "";
+  $("modeFind").setAttribute("aria-pressed", m === "find"); $("modePut").setAttribute("aria-pressed", m === "put");
+  S.result = null; renderScan();
+}
+$("modeFind").onclick = () => setMode("find");
+$("modePut").onclick = () => setMode("put");
+function submitScan() { const v = cleanCode($("scanInput").value); $("scanInput").value = ""; if (v) handleScan(v); if (matchMedia("(pointer: fine)").matches) $("scanInput").focus(); }
+$("scanGo").onclick = submitScan;
+$("scanInput").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitScan(); } });
+document.addEventListener("keydown", e => {
+  if (currentView() !== "scan" || S.detailId || document.querySelector(".overlay")) return;
+  const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName)) return;
+  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) $("scanInput").focus();
+});
+async function handleScan(code) {
+  if (!S.gotSamples || !S.gotBins) { toast("Inventory is still loading. Scan again in a moment."); return; }
+  const bin = S.bins.get(binKey(code));
+  if (bin) {
+    if (S.mode === "put") { S.activeBin = bin.code; S.result = { type: "binActive", bin: bin.code }; }
+    else S.result = { type: "bin", bin: bin.code };
+    return renderScan();
+  }
+  const id = enc(code), s = S.samples.get(id);
+  if (!s) { S.result = { type: "unknown", code }; return renderScan(); }
+  if (S.mode === "find") { S.result = { type: "sample", id }; return renderScan(); }
+  if (!S.activeBin) { S.result = { type: "needBin", id }; return renderScan(); }
+  if (s.bin === S.activeBin && !s.out) { S.result = { type: "already", id }; return renderScan(); }
+  const from = s.gone ? (GONE[s.gone.how] || GONE.other).toLowerCase() : s.out ? "checked out" : (s.bin || "");
+  const ok = await moveSample(id, S.activeBin);
+  S.result = ok ? { type: "moved", id, from, to: S.activeBin } : null;
+  renderScan();
+}
+function renderScan() {
+  $("scanHint").textContent = S.mode === "find" ? "Start camera and point at a label: it reads by itself. Scan a sample to see its bin, or a bin to see what's inside."
+    : (S.activeBin ? "Now point the camera at each sample going into this bin. Point at another bin to switch." : "Start camera, point at the bin first, then at each sample going into it.");
+  const ab = $("activeBin"); ab.replaceChildren();
+  if (S.mode === "put") ab.append(el("span", { class: "muted", text: "Putting into" }), S.activeBin ? el("span", { class: "chip", text: S.activeBin }) : el("span", { class: "pill warn", text: "no bin scanned" }));
+  const host = $("scanResult"); host.replaceChildren();
+  const r = S.result;
+  if (!r) {
+    if (S.gotSamples && S.gotBins && !S.samples.size && !S.bins.size) host.append(el("div", { class: "result" },
+      el("div", { class: "big", text: "Set up in three steps" }),
+      el("ol", { class: "steps" },
+        el("li", { text: "Open Bins and add your bins, one at a time or as a run (BIN-A1 to BIN-A20)." }),
+        el("li", { text: "Open Labels, download the PDF, print it, and stick a label on each bin." }),
+        el("li", { text: "Come back here, switch to Put away, scan a bin, then scan each sample into it. Samples without a barcode get a label from the Labels tab." }))));
+    return;
+  }
+  if (r.type === "bulkWait") { host.append(el("div", { class: "result" }, el("div", { class: "big", text: "Reading every code in the photo…" }), el("div", { class: "muted", text: "This can take up to a minute." }))); return; }
+  if (r.type === "bulk") {
+    const smp = r.items.filter(i => i.kind === "sample" && S.samples.has(i.id)), bins = r.items.filter(i => i.kind === "bin"), unk = r.items.filter(i => i.kind === "unknown");
+    const target = S.mode === "put" ? (bins.length === 1 ? bins[0].code : bins.length === 0 ? S.activeBin : "") : "";
+    const box = el("div", { class: "result " + (r.items.length ? "good" : "bad") });
+    box.append(el("div", { class: "big", text: r.items.length ? "Found " + smp.length + (smp.length === 1 ? " sample" : " samples") + (bins.length ? ", " + bins.length + (bins.length === 1 ? " bin" : " bins") : "") + (unk.length ? ", " + unk.length + " not in the system" : "") : "No codes found in that photo" }));
+    box.append(el("div", { class: "small muted", text: r.items.length ? "Count them against what you laid out. If any are missing, retake the photo closer, or scan the missing ones one at a time." : "Lay the labels flat, face up, all inside the picture, and take the photo from straight above." }));
+    if (smp.length) box.append(el("ul", { class: "list" }, smp.map(i => sampleRow(i.id, S.samples.get(i.id)))));
+    if (unk.length) box.append(el("div", { class: "small" }, "Not in the system: ", el("span", { class: "mono", text: unk.map(i => i.code).join(", ") }), ". Scan each one by itself to add it."));
+    if (S.mode === "put" && smp.length) {
+      if (r.done != null) box.append(el("div", { class: "where" }, el("span", { text: r.done + " moved into" }), el("span", { class: "chip", text: r.doneBin })));
+      else if (target) box.append(el("div", { class: "row" }, el("button", { class: "primary", onclick: async ev => { ev.target.disabled = true; let n = 0; for (const i of smp) { const cur = S.samples.get(i.id); if (cur && cur.bin === target && !cur.out && !cur.gone) { n++; continue; } if (await moveSample(i.id, target)) n++; } S.activeBin = target; r.done = n; r.doneBin = target; renderScan(); }, text: "Put " + smp.length + (smp.length === 1 ? " sample" : " samples") + " into " + target })));
+      else box.append(el("div", { class: "pill warn", style: "align-self:flex-start", text: bins.length > 1 ? "More than one bin label in the photo. Include only one." : "Scan the bin first, or include its label in the photo." }));
+    }
+    host.append(box); return;
+  }
+  const s = r.id ? S.samples.get(r.id) : null;
+  const viewBtn = id => el("button", { onclick: () => openDetail(id), text: "Open sample" });
+  if (r.type === "sample" && s) host.append(el("div", { class: "result " + (s.bin ? "good" : "warn") },
+    el("div", { class: "big", text: s.name || s.code }),
+    el("div", { class: "where" }, whereNode(s), s.bin && binLoc(s.bin) ? el("span", { class: "muted", text: binLoc(s.bin) }) : null),
+    el("div", { class: "small muted" }, el("span", { class: "mono", text: s.code }), [qtyOf(s) > 1 ? "qty " + qtyOf(s) : "", isStore(s) ? "store bought" + (s.store ? " at " + s.store : "") : "", s.factory, s.program, s.received ? "received " + fmtDate(s.received) : ""].filter(Boolean).map(x => " · " + x).join("")),
+    el("div", { class: "row" }, viewBtn(r.id), s.expected ? el("button", { class: "primary", onclick: async () => { if (await markReceived(r.id)) toast("Marked received today"); }, text: "Mark received today" }) : null)));
+  else if (r.type === "moved" && s) host.append(el("div", { class: "result good" },
+    el("div", { class: "big", text: (s.name || s.code) + " is now in" }),
+    el("div", { class: "where" }, el("span", { class: "chip", text: r.to }), r.from ? el("span", { class: "muted", text: "was " + r.from }) : null),
+    el("div", { class: "row" }, viewBtn(r.id))));
+  else if (r.type === "already" && s) host.append(el("div", { class: "result" }, el("div", { class: "big", text: (s.name || s.code) + " is already in this bin" }), el("div", { class: "where" }, el("span", { class: "chip", text: s.bin }))));
+  else if (r.type === "needBin" && s) host.append(el("div", { class: "result warn" }, el("div", { class: "big", text: "Scan a bin first" }),
+    el("div", { class: "where" }, el("span", { text: (s.name || s.code) + " is currently:" }), whereNode(s))));
+  else if (r.type === "binActive") host.append(el("div", { class: "result good" }, el("div", { class: "big", text: "Bin ready" }),
+    el("div", { class: "where" }, el("span", { class: "chip", text: r.bin }), el("span", { class: "muted", text: [binLoc(r.bin), samplesIn(r.bin).length + " samples inside"].filter(Boolean).join(" · ") }))));
+  else if (r.type === "bin") {
+    const items = [...S.samples.entries()].filter(([, x]) => x.bin === r.bin);
+    host.append(el("div", { class: "result" },
+      el("div", { class: "where" }, el("span", { class: "chip", text: r.bin }), el("span", { class: "muted", text: [binLoc(r.bin), items.length + " samples"].filter(Boolean).join(" · ") })),
+      items.length ? el("ul", { class: "list" }, items.map(([id, x]) => sampleRow(id, x))) : el("div", { class: "muted", text: "This bin is empty." })));
+  }
+  else if (r.type === "unknown") host.append(el("div", { class: "result bad" },
+    el("div", { class: "big", text: "New barcode" }),
+    el("div", {}, el("span", { class: "mono", text: r.code }), " isn't in the system yet."),
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => openForm(null, { code: r.code, bin: S.mode === "put" ? S.activeBin : "" }), text: S.mode === "put" && S.activeBin ? "Add as sample in " + S.activeBin : "Add as a sample" }),
+      el("button", { onclick: async () => { if (await addBin(r.code, "")) { S.result = { type: "bin", bin: cleanCode(r.code).toUpperCase() }; renderScan(); } }, text: "Add as a bin" }))));
+}
+
+/* ---------- camera (photo of a barcode) ---------- */
+$("photoBtn").onclick = () => $("camFile").click();
+/* live camera: reads codes by itself, no button per scan */
+const cam = { on: false, stream: null, busy: false, last: "", lastAt: 0, n: 0, audio: null, det: null, reader: null, hints: null, canvas: document.createElement("canvas") };
+function beep(ok) {
+  try { const a = cam.audio; if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.frequency.value = ok ? 1040 : 300; g.gain.value = 0.18; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? 0.09 : 0.22)); } catch (e) {}
+  try { if (navigator.vibrate) navigator.vibrate(ok ? 50 : [60, 60, 60]); } catch (e) {}
+}
+function camStop() {
+  cam.on = false; if (cam.stream) cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null;
+  $("camVideo").srcObject = null; $("camBox").classList.add("hide"); $("camBtn").textContent = "Start camera";
+}
+async function camStart() {
+  if (cam.on) return camStop();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast("This browser has no live camera. Use Photo."); return; }
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC && !cam.audio) cam.audio = new AC(); if (cam.audio && cam.audio.state === "suspended") cam.audio.resume(); } catch (e) {}
+  try { cam.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
+  catch (e) { toast(e && e.name === "NotAllowedError" ? "Camera access was refused. Allow it in your browser settings, or use Photo." : "The camera couldn't start. Use Photo."); return; }
+  const v = $("camVideo"); v.srcObject = cam.stream; try { await v.play(); } catch (e) {}
+  if ("BarcodeDetector" in window && window.BarcodeDetector && !cam.det) { try { cam.det = new window.BarcodeDetector(); } catch (e) {} }
+  if (!cam.det && window.ZXing && !cam.reader) {
+    cam.reader = new ZXing.MultiFormatReader(); cam.hints = new Map();
+    cam.hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.ITF]);
+  }
+  cam.on = true; cam.last = ""; $("camBox").classList.remove("hide"); $("camBtn").textContent = "Stop camera"; camLoop();
+}
+function camGrab(v, frac, maxW) {   // middle part of the frame onto a canvas
+  const W = v.videoWidth, H = v.videoHeight, w = Math.round(W * frac), h = Math.round(H * frac), k = Math.min(1, maxW / w), c = cam.canvas;
+  c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d", { willReadFrequently: true }).drawImage(v, (W - w) / 2, (H - h) / 2, w, h, 0, 0, c.width, c.height); return c;
+}
+async function camRead(v) {
+  if (cam.det) { const r = await cam.det.detect(v); return r && r.length ? r[0].rawValue : null; }
+  if (!cam.reader) return null;
+  cam.n++;
+  // most frames: the framed middle, fast. Every third frame: the whole picture, harder.
+  const whole = cam.n % 3 === 0, c = whole ? camGrab(v, 1, 1280) : camGrab(v, 0.7, 900);
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height), lum = new Uint8ClampedArray(c.width * c.height);
+  for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = (d.data[j] * 77 + d.data[j + 1] * 150 + d.data[j + 2] * 29) >> 8;
+  const src = new ZXing.RGBLuminanceSource(lum, c.width, c.height), hints = new Map(cam.hints); if (whole) hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  try { return cam.reader.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src)), hints).getText(); } catch (e) { return null; }
+}
+async function camLoop() {
+  if (!cam.on) return;
+  const v = $("camVideo");
+  if (!cam.busy && v.readyState >= 2 && v.videoWidth && !document.querySelector(".overlay") && currentView() === "scan" && !document.hidden) {
+    cam.busy = true;
+    try {
+      const raw = await camRead(v), code = raw ? cleanCode(raw) : "";
+      // the same label staying in view counts once; it has to leave the picture for 2 seconds to count again
+      const again = code && code === cam.last && Date.now() - cam.lastAt < 2000; if (code) { cam.lastAt = Date.now(); }
+      if (code && !again) {
+        cam.last = code;
+        const fr = document.querySelector(".camframe"); fr.classList.add("hit"); setTimeout(() => fr.classList.remove("hit"), 350);
+        const known = S.bins.has(binKey(code)) || S.samples.has(enc(code)); beep(known);
+        await handleScan(code); logScan(code);
+      }
+    } catch (e) {} finally { cam.busy = false; }
+  }
+  setTimeout(camLoop, 110);
+}
+const scanLog = [];
+function logScan(code) {
+  const b = S.bins.get(binKey(code)), s = S.samples.get(enc(code));
+  scanLog.unshift({ t: Date.now(), text: b ? "Bin " + b.code : s ? (s.name || s.code) + (s.bin ? " → " + s.bin : "") : "New barcode " + code }); scanLog.length = Math.min(scanLog.length, 8);
+  $("scanLog").replaceChildren(...scanLog.map(x => el("li", {}, el("div", { class: "main" }, el("span", { text: x.text })), el("span", { class: "muted", text: new Date(x.t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }) }))));
+}
+$("camBtn").onclick = camStart; $("camStop").onclick = camStop;
+window.addEventListener("hashchange", () => { if (cam.on && currentView() !== "scan") camStop(); });
+window.addEventListener("pagehide", camStop);
+$("camFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  toast("Reading barcode…");
+  try { const code = await decodeFile(f); if (code) { toast("Scanned " + code); handleScan(cleanCode(code)); } else toast("No barcode found. Hold the phone 4 to 6 inches away, keep the label flat and sharp, and try again."); }
+  catch (err) { toast("Couldn't read that photo. Try again."); }
+});
+function loadImage(file) { return new Promise((res, rej) => { const u = URL.createObjectURL(file); const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; }); }
+function toCanvas(img, max, rot) {
+  const k = Math.min(1, max / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+  const w = Math.round((img.naturalWidth || img.width) * k), h = Math.round((img.naturalHeight || img.height) * k);
+  const c = document.createElement("canvas"); c.width = rot ? h : w; c.height = rot ? w : h;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  if (rot) { x.translate(h, 0); x.rotate(Math.PI / 2); }
+  x.drawImage(img, 0, 0, w, h); return c;
+}
+function cropImg(img, frac, cx, cy, outW) {
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, w = Math.round(W * frac), h = Math.round(H * frac);
+  const k = outW ? outW / w : 1, c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
+  x.drawImage(img, Math.max(0, Math.min(W - w, Math.round(W * cx - w / 2))), Math.max(0, Math.min(H - h, Math.round(H * cy - h / 2))), w, h, 0, 0, c.width, c.height); return c;
+}
+function zxTry(reader, hints, c) {
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height), lum = new Uint8ClampedArray(c.width * c.height);
+  for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = (d.data[j] * 77 + d.data[j + 1] * 150 + d.data[j + 2] * 29) >> 8;
+  const src = new ZXing.RGBLuminanceSource(lum, c.width, c.height);
+  for (const Bin of [ZXing.HybridBinarizer, ZXing.GlobalHistogramBinarizer]) { try { return reader.decode(new ZXing.BinaryBitmap(new Bin(src)), hints).getText(); } catch (e) {} }
+  return null;
+}
+async function decodeFile(file) {
+  const img = await loadImage(file);
+  // whole photo first, then enlarged pieces of it: a small label fills only a little of a phone photo
+  const views = [() => toCanvas(img, 2000), () => cropImg(img, 0.5, 0.5, 0.5, 2000), () => cropImg(img, 0.25, 0.5, 0.5, 2000)];
+  for (const cy of [0.3, 0.5, 0.7]) for (const cx of [0.25, 0.5, 0.75]) if (!(cx === 0.5 && cy === 0.5)) views.push(() => cropImg(img, 0.3, cx, cy, 1800));
+  if ("BarcodeDetector" in window && window.BarcodeDetector) { try { const det = new window.BarcodeDetector(); for (const v of views.slice(0, 3)) { const r = await det.detect(v()); if (r && r.length) return r[0].rawValue; } } catch (e) {} }
+  if (!window.ZXing) return null;
+  const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const reader = new ZXing.MultiFormatReader(), t0 = Date.now();
+  for (const v of views) {
+    const c = v(); let r = zxTry(reader, hints, c); if (r) return r;
+    r = zxTry(reader, hints, toCanvas(c, 2000, true)); if (r) return r;
+    if (Date.now() - t0 > 9000) break;
+  }
+  // last try: the label was photographed at an angle
+  const base = cropImg(img, 0.5, 0.5, 0.5, 1800);
+  for (const deg of [12, -12, 24, -24]) {
+    const c = document.createElement("canvas"); c.width = base.width; c.height = base.height; const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(base, -base.width / 2, -base.height / 2);
+    const r = zxTry(reader, hints, c); if (r) return r;
+    if (Date.now() - t0 > 14000) break;
+  }
+  return null;
+}
+/* bulk: every code in one photo */
+function zxAll(reader, hints, c, found) {
+  const x = c.getContext("2d");
+  for (let n = 0; n < 20; n++) {
+    const d = x.getImageData(0, 0, c.width, c.height), lum = new Uint8ClampedArray(c.width * c.height);
+    for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = (d.data[j] * 77 + d.data[j + 1] * 150 + d.data[j + 2] * 29) >> 8;
+    const src = new ZXing.RGBLuminanceSource(lum, c.width, c.height); let res = null;
+    for (const Bin of [ZXing.HybridBinarizer, ZXing.GlobalHistogramBinarizer]) { try { res = reader.decode(new ZXing.BinaryBitmap(new Bin(src)), hints); break; } catch (e) {} }
+    if (!res) return;
+    found.add(res.getText());
+    const pts = (res.getResultPoints() || []).filter(Boolean); if (!pts.length) return;
+    let x0 = Math.min(...pts.map(p => p.getX())), x1 = Math.max(...pts.map(p => p.getX())), y0 = Math.min(...pts.map(p => p.getY())), y1 = Math.max(...pts.map(p => p.getY()));
+    if (y1 - y0 < (x1 - x0) * 0.2) { y0 -= (x1 - x0) * 0.25; y1 += (x1 - x0) * 0.25; }
+    const pad = Math.max(x1 - x0, y1 - y0) * 0.3 + 6;
+    x.fillStyle = "#888"; x.fillRect(x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad);   // cover it and look for the next one
+  }
+}
+async function decodeAll(file) {
+  const img = await loadImage(file), found = new Set();
+  const views = [() => toCanvas(img, 2400)];
+  for (const cy of [0.25, 0.5, 0.75]) for (const cx of [0.25, 0.5, 0.75]) views.push(() => cropImg(img, 0.5, cx, cy, 2000));
+  for (const cy of [0.17, 0.39, 0.61, 0.83]) for (const cx of [0.17, 0.39, 0.61, 0.83]) views.push(() => cropImg(img, 0.34, cx, cy, 1700));
+  if ("BarcodeDetector" in window && window.BarcodeDetector) { try { const det = new window.BarcodeDetector(); for (const v of views) (await det.detect(v())).forEach(r => found.add(r.rawValue)); if (found.size) return [...found]; } catch (e) {} }
+  if (!window.ZXing) return [];
+  const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const reader = new ZXing.MultiFormatReader(), t0 = Date.now();
+  for (const v of views) { zxAll(reader, hints, v(), found); if (Date.now() - t0 > 40000) break; await sleep(0); }
+  if (Date.now() - t0 < 30000) zxAll(reader, hints, toCanvas(toCanvas(img, 2400), 2400, true), found);
+  return [...found];
+}
+$("bulkBtn").onclick = () => $("bulkFile").click();
+$("bulkFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  if (!S.gotSamples || !S.gotBins) return toast("Inventory is still loading. Try again in a moment.");
+  S.result = { type: "bulkWait" }; renderScan();
+  let codes = []; try { codes = await decodeAll(f); } catch (err) {}
+  const items = codes.map(cleanCode).filter(Boolean).map(code => S.bins.has(binKey(code)) ? { code: S.bins.get(binKey(code)).code, kind: "bin" } : S.samples.has(enc(code)) ? { code, kind: "sample", id: enc(code) } : { code, kind: "unknown" });
+  S.result = { type: "bulk", items, done: null }; renderScan();
+});
+async function photoData(file) {
+  const img = await loadImage(file);
+  return { full: toCanvas(img, 640).toDataURL("image/jpeg", 0.72), thumb: toCanvas(img, 88).toDataURL("image/jpeg", 0.6) };
+}
+
+/* ---------- samples list ---------- */
+["q", "flCat", "flFactory", "fSrc2", "fProgram", "fWhere", "fSort"].forEach(id => $(id).addEventListener("input", renderSamples));
+$("addSample").onclick = () => openForm(null, {});
+const NOFAC = "__none__"; let wantFactory = null, wantCat = null;
+let prefixTouched = false;
+$("catPrefix").addEventListener("input", () => { prefixTouched = !!$("catPrefix").value; });
+$("catName").addEventListener("input", () => { if (!prefixTouched) $("catPrefix").value = $("catName").value.trim() ? autoPrefix($("catName").value) : ""; });
+$("catAdd").onclick = async () => { if (await addCat($("catName").value, $("catPrefix").value)) { toast("Category added"); $("catName").value = ""; $("catPrefix").value = ""; prefixTouched = false; $("catName").focus(); } };
+function renderCats() {
+  const count = new Map(); let none = 0;
+  for (const x of S.samples.values()) { if (x.gone) continue; if (x.cat) count.set(x.cat, (count.get(x.cat) || 0) + 1); else none++; }
+  const rows = [...S.cats.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const open = k => () => { wantCat = k; location.hash = "#samples"; };
+  const kids = rows.map(c => { const n = count.get(c.name) || 0;
+    return el("li", { class: "click", tabindex: "0", onclick: open(c.name), onkeydown: e => { if (e.key === "Enter") open(c.name)(); } },
+      el("span", { class: "chip", text: c.prefix }),
+      el("div", { class: "main" }, el("span", { class: "name", text: c.name }), el("span", { class: "small muted", text: n + (n === 1 ? " sample" : " samples") + " · next barcode " + nextCode(c.prefix) })),
+      n ? null : el("button", { class: "quiet danger", onclick: async e => { e.stopPropagation(); try { await db.doc("cats/" + catKey(c.name)).delete(); toast("Category deleted"); } catch (err) { writeFailed(err); } }, text: "Delete" })); });
+  if (none && rows.length) kids.push(el("li", { class: "click", tabindex: "0", onclick: open(NOFAC), onkeydown: e => { if (e.key === "Enter") open(NOFAC)(); } }, el("div", { class: "main" }, el("span", { class: "name", text: "No category" })), el("span", { class: "pill bad", text: none + " to sort" })));
+  $("catList").replaceChildren(...(kids.length ? kids : [el("li", { class: "muted", text: "No categories yet. Add your first one above, for example Headphones with the prefix HP." })]));
+}
+function factories() { return [...new Set([...S.samples.values()].map(s => s.factory).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
+function renderFactories() {
+  const g = new Map();
+  const st = new Map();
+  for (const s of S.samples.values()) { if (isStore(s) && !s.gone) { const k = s.store || "Store not recorded", x = st.get(k) || { n: 0, last: "" }; x.n++; if (okDate(s.received) > x.last) x.last = s.received; st.set(k, x); } }
+  const srows = [...st.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  $("storeHead").classList.toggle("hide", !srows.length);
+  $("storeList").replaceChildren(...srows.map(([k, x]) => { const go = () => { $("fSrc2").value = "store"; $("q").value = st.size > 1 && k !== "Store not recorded" ? k : ""; wantFactory = ""; location.hash = "#samples"; };
+    return el("li", { class: "click", tabindex: "0", onclick: go, onkeydown: e => { if (e.key === "Enter") go(); } }, el("div", { class: "main" }, el("span", { class: "name", text: k }), el("span", { class: "small muted", text: x.last ? "last bought " + fmtDate(x.last) : "" })), el("span", { class: "chip", text: x.n + (x.n === 1 ? " sample" : " samples") })); }));
+  for (const s of S.samples.values()) { if (isStore(s)) continue; const k = s.factory || NOFAC; const x = g.get(k) || { n: 0, inBin: 0, out: 0, gone: 0, exp: 0, last: "" }; if (s.gone) x.gone++; else if (s.expected) x.exp++; else { x.n++; if (s.bin) x.inBin++; if (s.out) x.out++; } if (okDate(s.received) > x.last) x.last = s.received; g.set(k, x); }
+  const rows = [...g.entries()].sort((a, b) => (a[0] === NOFAC) - (b[0] === NOFAC) || a[0].localeCompare(b[0]));
+  if (!rows.length) return $("facList").replaceChildren(el("li", { class: "muted", text: S.gotSamples ? "No factory samples yet. Each one you add shows up here under its factory." : "Loading…" }));
+  $("facList").replaceChildren(...rows.map(([k, x]) => {
+    const go = () => { wantFactory = k; $("fSrc2").value = ""; location.hash = "#samples"; };
+    const noBin = x.n - x.inBin - x.out;
+    return el("li", { class: "click", tabindex: "0", onclick: go, onkeydown: e => { if (e.key === "Enter") go(); } },
+      el("div", { class: "main" }, el("span", { class: "name", text: k === NOFAC ? "No factory set" : k }),
+        el("span", { class: "small muted", text: [x.inBin + " in bins", x.exp ? x.exp + " expected" : "", x.out ? x.out + " checked out" : "", x.gone ? x.gone + " no longer here" : "", x.last ? "last received " + fmtDate(x.last) : ""].filter(Boolean).join(" · ") })),
+      noBin ? el("span", { class: "pill bad", text: noBin + " not stored" }) : null,
+      el("span", { class: "chip", text: x.n + (x.n === 1 ? " sample" : " samples") }));
+  }));
+}
+function programs() { return [...new Set([...S.samples.values()].map(s => s.program).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
+function filtered() {
+  const q = $("q").value.trim().toLowerCase(), p = $("fProgram").value, w = $("fWhere").value, fa = $("flFactory").value, so = $("fSort").value, ty = $("fSrc2").value, ca = $("flCat").value;
+  const cmp = so === "name" ? (a, b) => (a[1].name || "").localeCompare(b[1].name || "")
+    : (a, b) => { const x = okDate(a[1].received), y = okDate(b[1].received); if (!x || !y) return x ? -1 : y ? 1 : 0; return so === "new" ? y.localeCompare(x) : x.localeCompare(y); };
+  return [...S.samples.entries()].filter(([, s]) => {
+    if (ca === NOFAC ? s.cat : (ca && s.cat !== ca)) return false;
+    if (ty && (ty === "store") !== isStore(s)) return false;
+    if (fa === NOFAC ? (s.factory || isStore(s)) : (fa && s.factory !== fa)) return false;
+    if (p && s.program !== p) return false;
+    if (w === "gone") { if (!s.gone) return false; }
+    else { if (s.gone && (w || !q)) return false; if (w === "in" && !s.bin) return false; if (w === "none" && (s.bin || s.out || s.expected)) return false; if (w === "out" && !s.out) return false; if (w === "expected" && !s.expected) return false; }
+    if (!q) return true;
+    return [s.name, s.code, s.factory, s.itemNo, s.program, s.bin, s.notes, s.store, s.cat, s.form && s.form.requestedBy].some(x => x && String(x).toLowerCase().includes(q));
+  }).sort(cmp);
+}
+function renderSamples() {
+  const sel = $("fProgram"), cur = sel.value, ps = programs();
+  sel.replaceChildren(el("option", { value: "", text: "All programs" }), ...ps.map(p => el("option", { value: p, text: p })));
+  sel.value = ps.includes(cur) ? cur : "";
+  const cs = $("flCat"), ccur = wantCat != null ? wantCat : cs.value, cl = [...new Set(catNames().concat([...S.samples.values()].map(x => x.cat).filter(Boolean)))].sort((a, b) => a.localeCompare(b)); wantCat = null;
+  cs.replaceChildren(el("option", { value: "", text: "All categories" }), ...cl.map(p => el("option", { value: p, text: p })), el("option", { value: NOFAC, text: "No category" }));
+  cs.value = cl.includes(ccur) || ccur === NOFAC ? ccur : "";
+  const fs = $("flFactory"), fcur = wantFactory != null ? wantFactory : fs.value, fl = factories(); wantFactory = null;
+  fs.replaceChildren(el("option", { value: "", text: "All factories" }), ...fl.map(p => el("option", { value: p, text: p })), el("option", { value: NOFAC, text: "No factory set" }));
+  fs.value = fl.includes(fcur) || fcur === NOFAC ? fcur : "";
+  const rows = filtered();
+  $("sampleCount").textContent = S.gotSamples ? rows.length + " of " + S.samples.size + " shown" : "Loading…";
+  $("exportCsv").classList.toggle("hide", !downloads);
+  const list = $("sampleList");
+  if (!rows.length) return list.replaceChildren(el("li", { class: "muted", text: S.samples.size ? "Nothing matches that search." : "No samples yet. Add one here, or scan one on the Scan tab." }));
+  list.replaceChildren(...rows.slice(0, 400).map(([id, s]) => sampleRow(id, s)));
+}
+$("exportCsv").onclick = async () => {
+  const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
+  const lines = [["Barcode", "Name", "Category", "Qty", "Source", "Store", "Factory", "Date received", "Item no.", "Program", "Requested by", "EXW no package", "EXW with package", "FOB with package", "Status", "Bin", "Bin location", "Checked out by", "Notes", "Last updated"].map(q).join(",")];
+  filtered().forEach(([, s]) => lines.push([s.code, s.name, s.cat, qtyOf(s), isStore(s) ? "Store bought" : "Factory sample", isStore(s) ? s.store : "", s.factory, okDate(s.received), s.itemNo, s.program, (s.form || {}).requestedBy, (s.form || {}).exw0, (s.form || {}).exw1, (s.form || {}).fob, s.gone ? (GONE[s.gone.how] || GONE.other) : s.expected ? "Expected" : s.out ? "Checked out" : s.bin ? "In bin" : "No bin yet", s.bin, s.bin ? binLoc(s.bin) : "", s.out ? who(s.out.by) : "", s.notes, s.updatedAt ? new Date(s.updatedAt).toISOString() : ""].map(q).join(",")));
+  try { await downloads.save({ filename: "sample-bins.csv", data: "﻿" + lines.join("\r\n") }); } catch (e) { if (e.code !== "declined") toast("Couldn't save the file here."); }
+};
+
+/* ---------- overlay: detail and form ---------- */
+function closeOverlay() { S.detailId = null; $("overlayHost").replaceChildren(); }
+function showSheet(...kids) {
+  const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true" }, ...kids);
+  const ov = el("div", { class: "overlay", onclick: e => { if (e.target === ov) closeOverlay(); } }, sheet);
+  $("overlayHost").replaceChildren(ov); return sheet;
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeOverlay(); });
+function binOptions(sel) {
+  const codes = [...S.bins.values()].map(b => b.code).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return [el("option", { value: "", text: "No bin yet" }), ...codes.map(c => el("option", { value: c, text: c + (binLoc(c) ? " · " + binLoc(c) : ""), selected: c === sel }))];
+}
+const photoCache = {};
+function openDetail(id) { S.detailId = id; S.detailUi = { confirmDel: false }; $("overlayHost").replaceChildren(); renderDetail(); }
+function renderDetail() {
+  const id = S.detailId, s = S.samples.get(id);
+  if (!s) return closeOverlay();
+  const keepVals = {}; document.querySelectorAll('.sheet [id^="d"]').forEach(n => { if (typeof n.value === "string") keepVals[n.id] = n.value; });
+  const photoBox = el("div", {});
+  const setPhoto = d => { if (d && /^data:image\//.test(d)) photoBox.replaceChildren(el("img", { class: "photo", src: d, alt: "Photo of " + (s.name || "sample") })); };
+  if (s.thumb) { if (photoCache[id] && photoCache[id].v === s.photoV) setPhoto(photoCache[id].d); else { setPhoto(s.thumb); db.doc("photos/" + id).get().then(p => { if (p.exists) { photoCache[id] = { v: s.photoV, d: p.data().data }; if (S.detailId === id) setPhoto(p.data().data); } }).catch(() => {}); } }
+  const q = qtyOf(s), dl = el("dl", { class: "dl" });
+  [["Barcode", el("span", { class: "mono", text: s.code })], ["Category", s.cat], ["Quantity", q > 1 ? q + " pieces" : ""], ["Source", isStore(s) ? "Store bought" + (s.store ? " at " + s.store : "") : "Factory sample"], ["Factory", s.factory], ["Received", fmtDate(s.received)], ["Item no.", s.itemNo], ["Program", s.program], ["Notes", s.notes]].forEach(([k, v]) => { if (v) dl.append(el("dt", { text: k }), el("dd", {}, v)); });
+  const fm = s.form && typeof s.form === "object" ? s.form : null, fdl = el("dl", { class: "dl" });
+  if (fm) {
+    const specs = fm.specs && typeof fm.specs === "object" ? Object.keys(SPEC).filter(k => fm.specs[k]).map(k => SPEC[k] + ": " + fm.specs[k]).join(" · ") : "";
+    [["Requested by", fm.requestedBy], ["Factory contact", [fm.contact, fm.phone, fm.email].filter(Boolean).join(" · ")], ["Read from", fm.readFrom === "image" ? "A photo or PDF, by Claude. Check against the paper form." : ""], ["Factory address", fm.address], ["Form date", fmtDate(fm.formDate)], ["Description", fm.desc], ["Features", fm.features], ["Material", fm.material], ["Specs", specs],
+      ["EXW, no package", fm.exw0], ["EXW, with package", fm.exw1], ["FOB, with package", fm.fob]].forEach(([k, v]) => { if (v) fdl.append(el("dt", { text: k }), el("dd", { text: String(v) })); });
+  }
+  const moveSel = el("select", { id: "dMove", "aria-label": "Move to bin" }, binOptions(s.bin));
+  const note = el("input", { type: "text", id: "dNote", placeholder: "Where is it going? (showroom, buyer meeting)", "aria-label": "Check-out note" });
+  const splitN = el("input", { type: "number", id: "dSplitN", min: "1", max: String(q - 1), value: "1", "aria-label": "Pieces to split off", style: "flex:0 0 84px;width:84px" });
+  const splitBin = el("select", { id: "dSplitBin", "aria-label": "Bin for the split pieces" }, binOptions(""));
+  const goneHow = el("select", { id: "dGoneHow", "aria-label": "What happened to it", style: "flex:0 1 200px" }, ["customer", "factory", "discarded"].map(k => el("option", { value: k, text: GONE[k] })));
+  const goneNote = el("input", { type: "text", id: "dGoneNote", placeholder: "Who or why (optional)", "aria-label": "Note" });
+  const ui = S.detailUi;
+  showSheet(
+    el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start" }, el("h2", { text: s.name || "(no name)" }), el("button", { class: "quiet", onclick: closeOverlay, text: "Close" })),
+    el("div", { class: "where" }, whereNode(s), s.bin && binLoc(s.bin) ? el("span", { class: "muted", text: binLoc(s.bin) }) : null, s.out && s.out.note ? el("span", { class: "muted", text: s.out.note }) : null,
+      s.gone ? el("span", { class: "muted", text: [fmtTime(s.gone.at), s.gone.note].filter(Boolean).join(" · ") }) : null),
+    photoBox, dl,
+    fm && fdl.children.length ? el("details", { id: "dFormBox", open: S.detailUi.formOpen }, el("summary", { class: "small", style: "cursor:pointer;font-weight:600", onclick: () => { S.detailUi.formOpen = !S.detailUi.formOpen; }, text: "From the factory sample form" }), el("div", { style: "margin-top:8px" }, fdl)) : null,
+    s.expected && !s.gone ? el("div", { class: "row" }, el("button", { class: "primary", onclick: async () => { if (await markReceived(id)) toast("Marked received today"); }, text: "Mark received today" }), el("span", { class: "small muted", text: "Or scan it into a bin, which does the same." })) : null,
+    el("div", { class: "row" }, el("div", { class: "grow" }, moveSel), el("button", { class: s.expected ? "" : "primary", onclick: async () => { const to = moveSel.value; if (to === (s.bin || "") && !s.out && !s.gone) return toast("It's already there."); if (await moveSample(id, to)) toast(to ? "Moved to " + to : "Removed from its bin"); }, text: s.gone ? "Put back in a bin" : "Move" })),
+    s.out || s.gone || s.expected ? null : el("div", { class: "row" }, el("div", { class: "grow" }, note), el("button", { onclick: async () => { if (await checkOut(id, note.value.trim().slice(0, 120))) toast("Checked out"); }, text: "Check out" })),
+    s.gone || q < 2 ? null : el("div", { class: "row" }, el("span", { class: "small muted", text: "Split off" }), splitN, el("div", { class: "grow" }, splitBin),
+      el("button", { onclick: async () => { const c = await splitSample(id, parseInt(splitN.value, 10), splitBin.value); if (c) toast("Split off as " + c + ". Print its label from the Labels tab."); }, text: "Split pieces" })),
+    s.gone ? null : el("h3", { text: "No longer in the sample room?" }),
+    s.gone ? null : el("div", { class: "row" }, goneHow, el("div", { class: "grow" }, goneNote), el("button", { onclick: async () => { if (await markGone(id, goneHow.value, goneNote.value.trim().slice(0, 120))) toast("Marked: " + GONE[goneHow.value]); }, text: "Mark it" })),
+    el("div", { class: "row" },
+      el("button", { onclick: () => openForm(id, s), text: "Edit details" }),
+      ui.confirmDel
+        ? [el("button", { class: "danger", onclick: async () => { try { await db.doc("samples/" + id).delete(); await db.doc("photos/" + id).delete(); closeOverlay(); toast("Sample deleted"); } catch (e) { writeFailed(e); } }, text: "Yes, delete for good" }), el("button", { class: "quiet", onclick: () => { ui.confirmDel = false; renderDetail(); }, text: "Keep it" })]
+        : el("button", { class: "danger", onclick: () => { ui.confirmDel = true; renderDetail(); }, text: "Delete" })),
+    el("h3", { text: "History" }),
+    el("ul", { class: "list small" }, (s.history || []).length ? s.history.map(histRow.bind(null, null)) : el("li", { class: "muted", text: "No moves yet." })));
+  for (const k in keepVals) { const n = $(k); if (n) n.value = keepVals[k]; }
+}
+function histText(h) {
+  if (h.a === "add") return "Added" + (h.to ? " to " + h.to : "") + (h.note ? " (" + h.note + ")" : "");
+  if (h.a === "out") return "Checked out" + (h.from ? " from " + h.from : "") + (h.note ? " (" + h.note + ")" : "");
+  if (h.a === "recv") return "Received";
+  if (h.a === "gone") return (GONE[h.how] || GONE.other) + (h.note ? " (" + h.note + ")" : "");
+  if (h.a === "split") return "Split off " + h.n + " to " + (h.to || "no bin") + " as " + h.code;
+  if (!h.to) return "Removed from " + (h.from || "bin");
+  return (h.from ? h.from + " → " : "Put in ") + h.to + (h.note ? " (" + h.note + ")" : "");
+}
+function histRow(name, h) {
+  return el("li", {}, el("div", { class: "main" }, name ? el("span", { class: "name", text: name }) : null, el("span", { text: histText(h) })),
+    el("span", { class: "muted small", style: "text-align:right", text: who(h.by) + " · " + fmtTime(h.t) }));
+}
+function openForm(id, init) {
+  S.detailId = null;
+  const isNew = !id; let photo = null, generated = "";
+  const f = (label, input) => el("label", { class: "f" }, label, input);
+  const code = el("input", { type: "text", id: "fCode", value: init.code || "", autocapitalize: "off", autocomplete: "off", spellcheck: "false", disabled: !isNew });
+  const name = el("input", { type: "text", id: "fName", value: init.name || "", placeholder: "20W wireless charger, black" });
+  const factory = el("input", { type: "text", id: "fFactory", value: init.factory || "", list: "dlFactory" });
+  const itemNo = el("input", { type: "text", id: "fItem", value: init.itemNo || "" });
+  const cat = el("select", { id: "fCategory" }, el("option", { value: "", text: "No category" }), [...new Set(catNames().concat(init.cat ? [init.cat] : []))].map(n => el("option", { value: n, text: n + (prefixOf(n) ? " (" + prefixOf(n) + ")" : ""), selected: n === init.cat })));
+  cat.addEventListener("change", () => { if (isNew && generated && code.value === generated) { generated = nextCode(prefixOf(cat.value)); code.value = generated; } });
+  const src = el("select", { id: "fSrc" }, el("option", { value: "factory", text: "Factory sample" }), el("option", { value: "store", text: "Store bought", selected: init.src === "store" }));
+  const store = el("input", { type: "text", id: "fStore", value: init.store || "", list: "dlStore", placeholder: "Target, Walmart, Amazon" });
+  const storeF = el("label", { class: "f" + (init.src === "store" ? "" : " hide") }, "Store it came from", store);
+  src.addEventListener("change", () => storeF.classList.toggle("hide", src.value !== "store"));
+  const qty = el("input", { type: "number", id: "fQty", min: "1", value: String(isNew ? (init.qty || 1) : qtyOf(init)) });
+  const received = el("input", { type: "date", id: "fRecv", value: isNew ? today() : okDate(init.received) });
+  const program = el("input", { type: "text", id: "fProg", value: init.program || "", list: "dlProgram", placeholder: "Customer or program" });
+  const bin = el("select", { id: "fBin" }, binOptions(init.bin || ""));
+  const notes = el("textarea", { id: "fNotes", rows: "2" }); notes.value = init.notes || "";
+  const file = el("input", { type: "file", id: "fPhoto", accept: "image/*" });
+  const prev = el("div", {}); if (init.thumb && /^data:image\//.test(init.thumb)) prev.append(el("img", { class: "thumb", src: init.thumb, alt: "" }));
+  file.addEventListener("change", async () => { const x = file.files && file.files[0]; if (!x) return; try { photo = await photoData(x); prev.replaceChildren(el("img", { class: "photo", src: photo.full, alt: "" })); } catch (e) { toast("That photo couldn't be read."); } });
+  const uniq = k => [...new Set([...S.samples.values()].map(s => s[k]).filter(Boolean))].sort();
+  const save = el("button", { class: "primary", text: isNew ? "Save sample" : "Save changes" });
+  save.onclick = async () => {
+    const c = cleanCode(code.value);
+    if (!c) return toast("Scan or type the barcode, or tap Make one.");
+    if (!name.value.trim()) return toast("Give the sample a name.");
+    const sid = isNew ? enc(c) : id;
+    if (isNew && S.samples.has(sid)) return toast("That barcode is already a sample.");
+    if (isNew && S.bins.has(binKey(c))) return toast("That barcode belongs to a bin.");
+    save.disabled = true;
+    const old = isNew ? {} : (S.samples.get(sid) || {});
+    const data = Object.assign({}, old, { code: isNew ? c : old.code, name: name.value.trim().slice(0, 140), factory: factory.value.trim().slice(0, 100), itemNo: itemNo.value.trim().slice(0, 60), program: program.value.trim().slice(0, 80), notes: notes.value.trim().slice(0, 500), received: okDate(received.value), qty: qtyOf({ qty: qty.value }), cat: cat.value, src: src.value, store: src.value === "store" ? store.value.trim().slice(0, 80) : "", bin: bin.value, updatedAt: Date.now() });
+    if (isNew) { data.gen = !!generated && c === generated; data.createdAt = Date.now(); data.history = hist({}, { a: "add", from: "", to: bin.value }); data.out = null; data.gone = null; }
+    else if (bin.value !== (old.bin || "")) { data.history = hist(old, { a: "move", from: old.bin || "", to: bin.value }); data.out = null; data.gone = null; }
+    if (photo) { data.thumb = photo.thumb; data.photoV = Date.now(); }
+    try {
+      if (photo) await db.doc("photos/" + sid).set({ data: photo.full });
+      await db.doc("samples/" + sid).set(data);
+      toast(isNew ? "Sample saved" + (bin.value ? " in " + bin.value : "") : "Changes saved");
+      if (isNew && currentView() === "scan") { S.result = { type: "sample", id: sid }; closeOverlay(); renderScan(); } else openDetail(sid);
+    } catch (e) { save.disabled = false; writeFailed(e); }
+  };
+  showSheet(
+    el("div", { class: "row", style: "justify-content:space-between" }, el("h2", { text: isNew ? "New sample" : "Edit sample" }), el("button", { class: "quiet", onclick: closeOverlay, text: "Cancel" })),
+    el("div", { class: "row" }, f("Category", cat), f("Sample type", src)), storeF,
+    el("div", { class: "row", style: "align-items:flex-end" }, f("Barcode", code), isNew ? el("button", { onclick: () => { generated = nextCode(prefixOf(cat.value)); code.value = generated; }, text: "Make one" }) : null),
+    isNew ? el("div", { class: "small muted", text: "Scan the barcode already on the sample. If it has none, tap Make one and print its label from the Labels tab. Pick the category first so the barcode gets its prefix." }) : null,
+    f("Name", name),
+    el("div", { class: "row" }, f("Factory (if known)", factory), f("Date received", received)),
+    el("div", { class: "row" }, f("Item no.", itemNo), f("Program or customer", program)),
+    el("div", { class: "row" }, f("Quantity (pieces)", qty), f("Bin", bin)),
+    f("Notes", notes),
+    el("div", { class: "row", style: "align-items:flex-end" }, f("Photo", file), prev),
+    el("datalist", { id: "dlStore" }, uniq("store").map(v => el("option", { value: v }))),
+    el("datalist", { id: "dlFactory" }, uniq("factory").map(v => el("option", { value: v }))),
+    el("datalist", { id: "dlProgram" }, uniq("program").map(v => el("option", { value: v }))),
+    el("div", { class: "row" }, save));
+  (isNew && !code.value ? code : name).focus();
+}
+
+/* ---------- import a spreadsheet ---------- */
+const XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+function loadXlsx() { return new Promise((res, rej) => { if (window.XLSX) return res(); const sc = document.createElement("script"); sc.src = XLSX_URL; sc.onload = () => res(); sc.onerror = () => rej(new Error("load")); document.head.append(sc); }); }
+const IMP = [["code", "Barcode", /bar\s*code|upc|ean|^code$/i], ["factory", "Factory", /factory|supplier|vendor|manufactur|mfr/i], ["itemNo", "Item no.", /item\s*(no|#|num)|sku|model|style|part/i],
+  ["store", "Store (if store bought)", /store|bought|purchas/i], ["program", "Program or customer", /program|customer|account|retailer|buyer/i], ["received", "Date received", /receiv|date/i], ["bin", "Bin", /bin|location|shelf/i],
+  ["qty", "Quantity", /qty|quantity|pcs|pieces/i], ["notes", "Notes", /note|comment|remark/i], ["cat", "Category", /categor|department|dept|product type/i], ["name", "Name (required)", /name|descr|product|title|^item$|^sample$/i]];
+function parseDate(v) {
+  v = String(v == null ? "" : v).trim(); if (!v) return "";
+  const mk = (y, m, d) => { y = +y; m = +m; d = +d; if (y < 100) y += 2000; return y > 1990 && y < 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : ""; };
+  let m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/); if (m) return mk(m[1], m[2], m[3]);
+  m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/); if (m) return mk(m[3], m[1], m[2]);
+  const d = new Date(v); return isNaN(d) ? "" : mk(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+async function writeRetry(fn) { for (let i = 0; ; i++) { try { return await fn(); } catch (e) { if (e && (e.code === "resource_exhausted" || e.code === "unavailable") && i < 4) { await sleep(1500 * (i + 1)); continue; } throw e; } } }
+$("importBtn").onclick = openImport;
+function openImport() {
+  S.detailId = null;
+  let headers = [], rows = [], plan = null, busy = false;
+  const file = el("input", { type: "file", id: "impFile", accept: ".csv,.xlsx,.xls,.tsv,.txt" });
+  const mapBox = el("div", { class: "row" }), summary = el("div", { class: "small" }), go = el("button", { class: "primary", text: "Import", disabled: true });
+  const sel = {};
+  function buildPlan() {
+    const col = k => sel[k] && sel[k].value !== "" ? +sel[k].value : -1, cell = (r, k) => { const i = col(k); if (i < 0) return ""; const raw = String(r[i] == null ? "" : r[i]), v = raw.replace(/\u0001/g, "").trim(); return k === "code" && raw.charAt(0) === "\u0001" && /^\d{11}$/.test(v) ? "0" + v : v; };
+    const items = [], seen = new Set(), newBins = new Set(); let noName = 0, dup = 0, noCode = 0;
+    for (const r of rows) {
+      const name = cell(r, "name"); if (!name) { if (r.some(c => String(c == null ? "" : c).replace(/\u0001/g, "").trim())) noName++; continue; }
+      const code = cleanCode(cell(r, "code"));
+      if (code && (seen.has(code) || S.samples.has(enc(code)) || S.bins.has(binKey(code)))) { dup++; continue; }
+      if (code) seen.add(code); else noCode++;
+      const bin = cleanCode(cell(r, "bin")).toUpperCase(); if (bin && !S.bins.has(binKey(bin))) newBins.add(bin);
+      items.push({ code, name: name.slice(0, 140), factory: cell(r, "factory").slice(0, 100), itemNo: cell(r, "itemNo").slice(0, 60), program: cell(r, "program").slice(0, 80), received: parseDate(cell(r, "received")), cat: cell(r, "cat").slice(0, 40), src: cell(r, "store") ? "store" : "factory", store: cell(r, "store").slice(0, 80), bin, qty: qtyOf({ qty: cell(r, "qty") }), notes: cell(r, "notes").slice(0, 500) });
+    }
+    plan = { items, newBins: [...newBins] };
+    const over = items.length > 2000;
+    summary.replaceChildren(...[el("div", {}, el("strong", { text: items.length + " samples ready to import" })),
+      el("div", { class: "muted", text: [dup ? dup + " skipped (barcode already in the system or repeated)" : "", noName ? noName + " skipped (no name)" : "", noCode ? noCode + " have no barcode and will get one to print" : "", newBins.size ? newBins.size + " new bins will be created" : ""].filter(Boolean).join(" · ") }),
+      col("name") < 0 ? el("div", { class: "pill bad", style: "align-self:flex-start;margin-top:6px", text: "Pick the column that holds the sample name" }) : null,
+      over ? el("div", { class: "pill bad", style: "margin-top:6px", text: "Import up to 2,000 rows at a time. Split the file." }) : null].filter(Boolean));
+    go.disabled = busy || !items.length || over;
+  }
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0]; if (!f) return;
+    summary.textContent = "Reading the file…";
+    try {
+      await loadXlsx();
+      const wb = /\.(csv|tsv|txt)$/i.test(f.name) ? XLSX.read(await f.text(), { type: "string", raw: true }) : XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true, dateNF: "yyyy-mm-dd" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      for (const a in ws) { const c = ws[a]; if (a[0] !== "!" && c && c.t === "n" && Number.isInteger(c.v)) c.w = "\u0001" + String(c.v); }
+      const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" }).filter(r => r.some(c => String(c).trim()));
+      if (grid.length < 2) { summary.textContent = "That file has no rows under its header row."; return; }
+      headers = grid[0].map(h => String(h).replace(/\u0001/g, "").trim()); rows = grid.slice(1);
+      const used = new Set(); mapBox.replaceChildren();
+      IMP.forEach(([k, , re]) => { const i = headers.findIndex((h, j) => !used.has(j) && re.test(h)); sel[k] = i; if (i >= 0) used.add(i); });
+      [...IMP].sort((a, b) => (b[0] === "name") - (a[0] === "name")).forEach(([k, label]) => {
+        const s2 = el("select", { id: "imp-" + k }, el("option", { value: "", text: "(not in my file)" }), headers.map((h, j) => el("option", { value: String(j), text: h || "Column " + (j + 1), selected: sel[k] === j })));
+        s2.addEventListener("change", buildPlan); sel[k] = s2; mapBox.append(el("label", { class: "f", style: "flex:1 1 150px" }, label, s2));
+      });
+      buildPlan();
+    } catch (e) { summary.textContent = "That file couldn't be read. Save it as .xlsx or .csv and try again."; }
+  });
+  go.onclick = async () => {
+    if (!plan || busy) return; busy = true; go.disabled = true; let done = 0;
+    try {
+      for (const b of plan.newBins) await writeRetry(() => db.doc("bins/" + binKey(b)).set({ code: b, loc: "", createdAt: Date.now() }));
+      for (const it of plan.items) {
+        if (it.cat) { const ex = S.cats.get(catKey(it.cat)); if (ex) it.cat = ex.name; else { const c = { name: it.cat, prefix: autoPrefix(it.cat), createdAt: Date.now() }; await writeRetry(() => db.doc("cats/" + catKey(it.cat)).set(c)); S.cats.set(catKey(it.cat), c); } }
+        const gen = !it.code, code = it.code || nextCode(prefixOf(it.cat)), now = Date.now();
+        await writeRetry(() => db.doc("samples/" + enc(code)).set(Object.assign({}, it, { code, gen, out: null, gone: null, createdAt: now, updatedAt: now, history: hist({}, { a: "add", from: "", to: it.bin, note: "imported" }) })));
+        if (gen && !S.samples.has(enc(code))) S.samples.set(enc(code), { code });
+        done++; if (done % 5 === 0 || done === plan.items.length) summary.textContent = "Importing " + done + " of " + plan.items.length + "… keep this page open.";
+      }
+      closeOverlay(); toast("Imported " + done + " samples");
+    } catch (e) { busy = false; summary.textContent = "Stopped after " + done + " of " + plan.items.length + ". Choose the file again to import the rest; rows already imported are skipped."; writeFailed(e); }
+  };
+  const tmpl = downloads ? el("button", { class: "quiet", onclick: async () => { try { await downloads.save({ filename: "sample-import-template.csv", data: "\ufeffBarcode,Name,Category,Factory,Store,Date received,Item no.,Program,Bin,Qty,Notes\r\n,20W wireless charger black,Chargers,Example Factory Co,,2026-11-25,WC-20,Example program,BIN-A01,2,Delete this example row\r\n" }); } catch (e) {} }, text: "Download a blank template" }) : null;
+  showSheet(
+    el("div", { class: "row", style: "justify-content:space-between" }, el("h2", { text: "Import a sample list" }), el("button", { class: "quiet", onclick: closeOverlay, text: "Cancel" })),
+    el("div", { class: "small muted", text: "Choose an Excel or CSV file with one sample per row and a header row on top. Only a name is required. Samples without a barcode get one, ready to print on the Labels tab." }),
+    el("div", { class: "row" }, el("label", { class: "f" }, "Your file", file), tmpl),
+    mapBox, summary, el("div", { class: "row" }, go));
+}
+
+/* ---------- Premier factory sample form (one product per file) ---------- */
+const SPEC = { ul: "UL/cUL", etl: "ETL/cETL", fcc: "FCC", rohs: "RoHS", ce: "CE", mfi: "MFi", qi: "Qi", bt: "Bluetooth", amps: "Amps (mA)", capacity: "Capacity (mAh)", lumens: "Lumens", range: "Range", watts: "Watts", ipx: "IPX", length: "Length", width: "Width", height: "Height", weight: "Weight", other: "Other" };
+const FL = [["requestedBy", /^requested by/], ["factory", /^factory name/], ["address", /^factory address/], ["contact", /^factory contact name/], ["phone", /contact phone/], ["email", /contact e-?mail/], ["formDate", /^date$/],
+  ["itemNo", /item\s*(no|num|#)/], ["name", /^product name/], ["desc", /^product description/], ["features", /^product features/], ["material", /^product material/], ["ul", /^ul\b/], ["etl", /^etl\b/], ["fcc", /^fcc$/], ["rohs", /^rohs$/], ["ce", /^ce$/], ["mfi", /^mfi$/], ["qi", /^qi$/],
+  ["bt", /^bluetooth/], ["amps", /^amps$/], ["capacity", /^capacity$/], ["lumens", /^lumens$/], ["range", /^range$/], ["watts", /^watts$/], ["ipx", /^ipx$/], ["length", /^length$/], ["width", /^width$/], ["height", /^height$/], ["weight", /^weight$/], ["other", /^other$/],
+  ["exw0", /exw without package/], ["exw1", /exw with package/], ["fob", /fob/], ["notes", /^notes or comments/]];
+const normLabel = v => String(v == null ? "" : v).replace(/[\u2190-\u21ff\u0001:]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+function zipText(wb, path) { const f = wb.files && wb.files[path]; if (!f || !f.content) return ""; try { return new TextDecoder().decode(f.content instanceof Uint8Array ? f.content : new Uint8Array(f.content)); } catch (e) { return ""; } }
+function parseForm(wb) {
+  const ws = wb.Sheets[wb.SheetNames[0]]; if (!ws) return null;
+  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" }).map(r => r.map(c => String(c == null ? "" : c)));
+  const merges = ws["!merges"] || [];
+  const labelAt = (r, c) => { const t = normLabel(grid[r] && grid[r][c]); if (!t) return null; for (const [k, re] of FL) if (re.test(t)) return k; return null; };
+  const pos = {}, out = {};
+  grid.forEach((row, r) => row.forEach((v, c) => { const k = labelAt(r, c); if (k && !(k in pos)) pos[k] = [r, c]; }));
+  if (!pos.name) return null;
+  for (const k in pos) {
+    const [r, c] = pos[k];
+    if (k === "notes") { const own = grid[r][c].split(":").slice(1).join(":").trim(); let v = own; for (let rr = r + 1; !v && rr < Math.min(grid.length, r + 6); rr++) { const t = (grid[rr][c] || "").trim(); if (t && !labelAt(rr, c)) v = t; } out[k] = v; continue; }
+    const m = merges.find(x => r >= x.s.r && r <= x.e.r && c >= x.s.c && c <= x.e.c);
+    for (let cc = (m ? m.e.c : c) + 1; cc < grid[r].length; cc++) { const v = (grid[r][cc] || "").trim(); if (!v) continue; if (labelAt(r, cc) || /^(ma|mah)$/i.test(v) || /^\(put /i.test(v)) break; out[k] = v; break; }
+  }
+  // tick boxes for certifications: each sits just right of its label
+  const sheetXml = zipText(wb, "xl/worksheets/sheet1.xml"), rels = zipText(wb, "xl/worksheets/_rels/sheet1.xml.rels");
+  const reC = /<control [^>]*r:id="([^"]+)"[\s\S]*?<xdr:col>(\d+)<\/xdr:col>[\s\S]*?<xdr:row>(\d+)<\/xdr:row><xdr:rowOff>(\d+)/g; let mm;
+  while ((mm = reC.exec(sheetXml))) {
+    const rel = new RegExp('Id="' + mm[1] + '"[^>]*Target="\\.\\./([^"]+)"').exec(rels) || new RegExp('Target="\\.\\./([^"]+)"[^>]*Id="' + mm[1] + '"').exec(rels); if (!rel) continue;
+    if (!/checked="Checked"/i.test(zipText(wb, "xl/" + rel[1]))) continue;
+    const row = +mm[3] + (+mm[4] > 100000 ? 1 : 0), k = labelAt(row, +mm[2] - 1); if (k && !out[k]) out[k] = "Yes";
+  }
+  // product picture: any embedded image that is not the logo in the top rows
+  let img = null;
+  const keys = wb.keys || Object.keys(wb.files || {}), media = keys.filter(k => /^xl\/media\/.+\.(png|jpe?g|gif|bmp|webp)$/i.test(k)), top = new Set();
+  keys.filter(k => /^xl\/drawings\/drawing\d+\.xml$/.test(k)).forEach(dk => {
+    const dx = zipText(wb, dk), dr = zipText(wb, dk.replace("drawings/", "drawings/_rels/") + ".rels");
+    dx.split(/<xdr:(?:twoCellAnchor|oneCellAnchor)/).slice(1).forEach(b => { const rw = /<xdr:row>(\d+)<\/xdr:row>/.exec(b), em = /r:embed="([^"]+)"/.exec(b); if (!rw || !em || +rw[1] >= 10) return; const t = new RegExp('Id="' + em[1] + '"[^>]*Target="\\.\\./media/([^"]+)"').exec(dr) || new RegExp('Target="\\.\\./media/([^"]+)"[^>]*Id="' + em[1] + '"').exec(dr); if (t) top.add("xl/media/" + t[1]); });
+  });
+  const cand = media.filter(k => !top.has(k)).map(k => ({ k, c: wb.files[k].content })).filter(x => x.c && x.c.length > 500).sort((a, b) => b.c.length - a.c.length)[0];
+  if (cand) { const ext = cand.k.split(".").pop().toLowerCase(); img = { bytes: cand.c instanceof Uint8Array ? cand.c : new Uint8Array(cand.c), type: "image/" + (ext === "jpg" ? "jpeg" : ext) }; }
+  const cut = (v, n) => String(v || "").trim().slice(0, n), specs = {};
+  Object.keys(SPEC).forEach(k => { if (out[k]) specs[k] = cut(out[k], 60); });
+  return { name: cut(out.name, 140), itemNo: cut(out.itemNo, 60), factory: cut(out.factory, 100), notes: cut(out.notes, 500), img,
+    form: { requestedBy: cut(out.requestedBy, 80), address: cut(out.address, 200), contact: cut(out.contact, 80), phone: cut(out.phone, 40), email: cut(out.email, 100), formDate: parseDate(out.formDate), desc: cut(out.desc, 600), features: cut(out.features, 800), material: cut(out.material, 200), specs, exw0: cut(out.exw0, 30), exw1: cut(out.exw1, 30), fob: cut(out.fob, 30) } };
+}
+window.__parseForm = parseForm;
+/* photo or PDF of the form: Claude reads it */
+const PDF_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", PDFW_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+function loadScript(u) { return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = u; sc.onload = () => res(); sc.onerror = () => rej(new Error("load")); document.head.append(sc); }); }
+async function loadPdfJs() { if (!window.pdfjsLib) await loadScript(PDF_URL); if (!window.pdfjsWorker) await loadScript(PDFW_URL); window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFW_URL; }
+const canvasBlob = (c, q) => new Promise(r => c.toBlob(r, "image/jpeg", q || 0.9));
+function cropCanvas(c, l, t, r, b) { const o = document.createElement("canvas"); o.width = Math.max(1, Math.round((r - l) * c.width)); o.height = Math.max(1, Math.round((b - t) * c.height)); o.getContext("2d").drawImage(c, Math.round(l * c.width), Math.round(t * c.height), o.width, o.height, 0, 0, o.width, o.height); return o; }
+async function fileToPages(f) {
+  if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+    await loadPdfJs(); const pdf = await window.pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise, out = [];
+    for (let p = 1; p <= Math.min(pdf.numPages, 10); p++) { const page = await pdf.getPage(p), v0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 2200 / Math.max(v0.width, v0.height)) });
+      const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height); const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: x, viewport: vp }).promise; out.push(c); }
+    return out;
+  }
+  return [toCanvas(await loadImage(f), 2400)];
+}
+const FORM_PROMPT = `The images show one filled-in "Product Sample Form" from Premier Accessory Group, completed by a factory for a product sample. The first image is the whole page; any further images are enlarged halves of the same page. Read what the factory filled in and reply with only one JSON object in exactly this shape:
+{"isForm": true, "name": "", "itemNo": "", "factory": "", "address": "", "contact": "", "phone": "", "email": "", "requestedBy": "", "formDate": "YYYY-MM-DD or empty", "desc": "", "features": "", "material": "", "specs": {"ul": "", "etl": "", "fcc": "", "rohs": "", "ce": "", "mfi": "", "qi": "", "bt": "", "amps": "", "capacity": "", "lumens": "", "range": "", "watts": "", "ipx": "", "length": "", "width": "", "height": "", "weight": "", "other": ""}, "exw0": "", "exw1": "", "fob": "", "notes": "", "pictureBox": null}
+Rules: name is Product Name; itemNo is Factory Item No.; exw0 is USD Price EXW Without Package, exw1 is USD Price EXW With Package, fob is USD Price FOB With Package. For the tick-box certifications (ul, etl, fcc, rohs, ce, mfi, qi) write "Yes" only if the box is clearly ticked, otherwise "". Use "" for anything blank or unreadable; never guess. Ignore the printed instructions, the shipping address block and the grey placeholder text. pictureBox is the product photo inside the "Picture of Product" area of the FIRST image as [left, top, right, bottom], each a fraction from 0 to 1 of that image's width or height, or null if there is no product photo. If the page is not this form, reply {"isForm": false}.`;
+async function readFormImage(page) {
+  const lim = await sampleApi.limits().catch(() => null); if (!lim || !lim.images) throw { code: "images_unavailable" };
+  const imgs = [await canvasBlob(page)]; if (lim.images.maxCount >= 3) imgs.push(await canvasBlob(cropCanvas(page, 0, 0, 1, 0.55)), await canvasBlob(cropCanvas(page, 0, 0.45, 1, 1)));
+  const j = await sampleApi.json(FORM_PROMPT, { images: imgs, cache: false });
+  if (!j || typeof j !== "object" || j.isForm === false) return null;
+  const cut = (v, n) => (typeof v === "string" || typeof v === "number" ? String(v) : "").trim().slice(0, n), specs = {}, js = j.specs && typeof j.specs === "object" ? j.specs : {};
+  Object.keys(SPEC).forEach(k => { const v = cut(js[k], 60); if (v) specs[k] = v; });
+  let photo = null; const b = j.pictureBox;
+  if (Array.isArray(b) && b.length === 4 && b.every(n => typeof n === "number" && n >= 0 && n <= 1) && b[2] - b[0] > 0.05 && b[3] - b[1] > 0.04) { try { const c = cropCanvas(page, b[0], b[1], b[2], b[3]); photo = { full: toCanvas(c, 640).toDataURL("image/jpeg", 0.72), thumb: toCanvas(c, 88).toDataURL("image/jpeg", 0.6) }; } catch (e) {} }
+  return { name: cut(j.name, 140), itemNo: cut(j.itemNo, 60), factory: cut(j.factory, 100), notes: cut(j.notes, 500), photo,
+    form: { requestedBy: cut(j.requestedBy, 80), address: cut(j.address, 200), contact: cut(j.contact, 80), phone: cut(j.phone, 40), email: cut(j.email, 100), formDate: parseDate(cut(j.formDate, 20)), desc: cut(j.desc, 600), features: cut(j.features, 800), material: cut(j.material, 200), specs, exw0: cut(j.exw0, 30), exw1: cut(j.exw1, 30), fob: cut(j.fob, 30), readFrom: "image" } };
+}
+$("formBtn").onclick = openFormImport;
+function openFormImport() {
+  S.detailId = null;
+  let parsed = [], busy = false;
+  const file = el("input", { type: "file", id: "ffFile", accept: ".xlsx,.xlsm,.pdf,image/*", multiple: true });
+  const listBox = el("ul", { class: "list" }), status = el("div", { class: "small muted" });
+  const state = el("select", { id: "ffState" }, el("option", { value: "here", text: "Arrived, in hand" }), el("option", { value: "expected", text: "Expected, not here yet" }));
+  const recv = el("input", { type: "date", id: "ffRecv", value: today() }), bin = el("select", { id: "ffBin" }, binOptions(""));
+  const fcat = el("select", { id: "ffCat" }, el("option", { value: "", text: "No category" }), catNames().map(n => el("option", { value: n, text: n + " (" + prefixOf(n) + ")" })));
+  const prog = el("input", { type: "text", id: "ffProg", placeholder: "Optional", list: "dlProgram2" });
+  const go = el("button", { class: "primary", text: "Add samples", disabled: true });
+  const hereRow = el("div", { class: "row" }, fld("Date received", recv), fld("Put in bin", bin));
+  state.addEventListener("change", () => hereRow.classList.toggle("hide", state.value !== "here"));
+  function refresh() {
+    listBox.replaceChildren(...parsed.map(p => {
+      if (!p.ok) return el("li", {}, el("div", { class: "main" }, el("span", { class: "name", text: p.file }), el("span", { class: "small", style: "color:var(--bad)", text: p.why })));
+      const cb = el("input", { type: "checkbox", "aria-label": "Add " + p.d.name }); cb.checked = p.on; cb.addEventListener("change", () => { p.on = cb.checked; go.disabled = busy || !parsed.some(x => x.ok && x.on); });
+      return el("li", {}, cb, p.photo ? el("img", { class: "thumb", src: p.photo.thumb, alt: "" }) : el("div", { class: "thumb" }),
+        el("div", { class: "main" }, el("span", { class: "name", text: p.d.name }), el("span", { class: "small muted", text: [p.d.itemNo, p.d.factory || "No factory name on form", p.d.form.requestedBy ? "for " + p.d.form.requestedBy : "", p.photo ? "" : "no picture found"].filter(Boolean).join(" · ") }),
+          p.ai ? el("span", { class: "small muted", text: "Read from a photo or PDF by Claude. Check the details after adding." }) : null,
+          p.dup ? el("span", { class: "small", style: "color:var(--warn)", text: "Looks already added (same product and factory). Tick to add anyway." }) : null));
+    }));
+    go.disabled = busy || !parsed.some(x => x.ok && x.on);
+  }
+  file.addEventListener("change", async () => {
+    const files = [...(file.files || [])].slice(0, 40); if (!files.length) return;
+    status.textContent = "Reading " + files.length + (files.length === 1 ? " form…" : " forms…"); parsed = [];
+    try { await loadXlsx(); } catch (e) { status.textContent = "The spreadsheet reader couldn't load. Check your connection and try again."; return; }
+    const key = x => (x.name || "").trim().toLowerCase() + "|" + (x.factory || "").trim().toLowerCase();
+    const isDup = d => [...S.samples.values()].some(x => !x.gone && key(x) === key(d)) || parsed.some(x => x.ok && key(x.d) === key(d));
+    let aiStop = "";
+    for (const f of files) {
+      if (!/\.(xlsx|xlsm)$/i.test(f.name)) {
+        if (!sampleApi) { parsed.push({ file: f.name, ok: false, why: "Photos and PDFs need form reading turned on. Tap Form reading at the top of the page, or use the Excel file." }); continue; }
+        if (aiStop) { parsed.push({ file: f.name, ok: false, why: aiStop }); continue; }
+        let pages; try { pages = await fileToPages(f); } catch (e) { parsed.push({ file: f.name, ok: false, why: "This file couldn't be opened. Use a PDF, a JPG or PNG photo, or the Excel form." }); continue; }
+        for (let i = 0; i < pages.length; i++) {
+          const label = f.name + (pages.length > 1 ? " (page " + (i + 1) + ")" : "");
+          status.textContent = "Claude is reading " + label + "… this can take a minute.";
+          try {
+            const d = await readFormImage(pages[i]);
+            if (!d) parsed.push({ file: label, ok: false, why: "This doesn't look like the Premier product sample form." });
+            else if (!d.name) parsed.push({ file: label, ok: false, why: "No Product Name could be read. Try a sharper, straight-on photo." });
+            else parsed.push({ file: label, ok: true, d, photo: d.photo, dup: isDup(d), on: !isDup(d), ai: true });
+          } catch (e) {
+            const c = e && e.code;
+            if (c === "not_granted") aiStop = "Photos and PDFs need form reading turned on. Tap Form reading at the top of the page to add a Claude API key, or use the Excel file.";
+            else if (c === "rate_limited") aiStop = "Your Claude usage limit was reached. Try the remaining forms later.";
+            else if (c === "images_unavailable" || c === "sampling_disabled" || c === "capability_disabled" || c === "not_declared") aiStop = "Photos and PDFs can't be read in this view. Use the Excel file.";
+            parsed.push({ file: label, ok: false, why: aiStop || "Claude couldn't read this one. Try a sharper photo, or use the Excel file." });
+            if (aiStop) break;
+          }
+          refresh();
+        }
+        continue;
+      }
+      try {
+        const d = parseForm(XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true, dateNF: "yyyy-mm-dd", bookFiles: true }));
+        if (!d) { parsed.push({ file: f.name, ok: false, why: "This isn't the Premier product sample form." }); continue; }
+        if (!d.name) { parsed.push({ file: f.name, ok: false, why: "Product Name is blank on this form." }); continue; }
+        let photo = null; if (d.img) { try { photo = await photoData(new Blob([d.img.bytes], { type: d.img.type })); } catch (e) {} }
+        const dup = isDup(d);
+        parsed.push({ file: f.name, ok: true, d, photo, dup, on: !dup });
+      } catch (e) { parsed.push({ file: f.name, ok: false, why: "This file couldn't be read. It needs to be the .xlsx form, not a PDF or photo." }); }
+    }
+    status.textContent = parsed.filter(p => p.ok).length + " of " + parsed.length + " forms read."; refresh();
+  });
+  go.onclick = async () => {
+    if (busy) return; busy = true; go.disabled = true; const here = state.value === "here"; let done = 0; const todo = parsed.filter(p => p.ok && p.on);
+    try {
+      for (const p of todo) {
+        const code = nextCode(prefixOf(fcat.value)), sid = enc(code), now = Date.now(), b = here ? bin.value : "";
+        const data = { code, gen: true, cat: fcat.value, src: "factory", store: "", name: p.d.name, factory: p.d.factory, itemNo: p.d.itemNo || "", program: prog.value.trim().slice(0, 80), notes: p.d.notes, qty: 1, bin: b, received: here ? okDate(recv.value) : "", expected: !here, out: null, gone: null, createdAt: now, updatedAt: now, form: p.d.form,
+          history: hist({}, { a: "add", from: "", to: b, note: (p.ai ? "factory form read from image" : "factory form") + (here ? "" : ", expected") }) };
+        if (p.photo) { data.thumb = p.photo.thumb; data.photoV = now; await writeRetry(() => db.doc("photos/" + sid).set({ data: p.photo.full })); }
+        await writeRetry(() => db.doc("samples/" + sid).set(data)); if (!S.samples.has(sid)) S.samples.set(sid, data); p.on = false; done++;
+        status.textContent = "Adding " + done + " of " + todo.length + "…";
+      }
+      closeOverlay(); toast("Added " + done + (done === 1 ? " sample" : " samples") + ". Print labels on the Labels tab.");
+    } catch (e) { busy = false; status.textContent = "Stopped after " + done + " of " + todo.length + "."; refresh(); writeFailed(e); }
+  };
+  showSheet(
+    el("div", { class: "row", style: "justify-content:space-between" }, el("h2", { text: "Add from factory form" }), el("button", { class: "quiet", onclick: closeOverlay, text: "Cancel" })),
+    el("div", { class: "small muted", text: "Choose one or more filled-in Premier Product Sample Forms: the Excel file, a PDF, or a photo of the paper form. Each form becomes one sample with its picture, factory, contact, specs and prices, and gets a barcode to print. Excel files are read exactly. Photos and PDFs are read by Claude once Form reading is turned on, so check those after adding." }),
+    fld("Form files", file), status, listBox,
+    el("div", { class: "row" }, fld("These samples are", state), fld("Category", fcat)), fld("Program or customer", prog), hereRow,
+    el("datalist", { id: "dlProgram2" }, programs().map(v => el("option", { value: v }))),
+    el("div", { class: "row" }, go));
+}
+
+/* ---------- bins ---------- */
+async function addBin(codeRaw, loc) {
+  const code = cleanCode(codeRaw).toUpperCase();
+  if (!code) { toast("Type a bin code first."); return false; }
+  if (S.bins.has(binKey(code))) { toast(code + " already exists."); return false; }
+  if (S.samples.has(enc(code)) || S.samples.has(enc(cleanCode(codeRaw)))) { toast("That barcode belongs to a sample."); return false; }
+  try { await db.doc("bins/" + binKey(code)).set({ code, loc: String(loc || "").trim().slice(0, 100), createdAt: Date.now() }); return true; }
+  catch (e) { writeFailed(e); return false; }
+}
+$("binAdd").onclick = async () => { if (await addBin($("binCode").value, $("binLoc").value)) { toast("Bin added"); $("binCode").value = ""; $("binLoc").value = ""; $("binCode").focus(); } };
+$("runAdd").onclick = async () => {
+  const p = cleanCode($("runPrefix").value).toUpperCase(), a = parseInt($("runFrom").value, 10), b = parseInt($("runTo").value, 10);
+  if (!p || isNaN(a) || isNaN(b) || b < a) return toast("Check the prefix and the From and To numbers.");
+  if (b - a >= 100) return toast("Create up to 100 bins at a time.");
+  const pad = String(b).length < 2 ? 2 : String(b).length; let made = 0;
+  $("runAdd").disabled = true;
+  for (let i = a; i <= b; i++) {
+    const code = p + String(i).padStart(pad, "0");
+    if (S.bins.has(binKey(code))) continue;
+    try { await db.doc("bins/" + binKey(code)).set({ code, loc: "", createdAt: Date.now() }); made++; } catch (e) { writeFailed(e); break; }
+  }
+  $("runAdd").disabled = false; toast(made + " bins created");
+};
+let openBin = "";
+function renderBins() {
+  const grid = $("binGrid");
+  const bins = [...S.bins.values()].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+  if (!bins.length) return grid.replaceChildren(el("div", { class: "muted", text: S.gotBins ? "No bins yet. Add the first one above." : "Loading…" }));
+  const kids = [];
+  bins.forEach(b => {
+    const items = [...S.samples.entries()].filter(([, s]) => s.bin === b.code);
+    kids.push(el("button", { class: "bincard", "aria-expanded": openBin === b.code, onclick: () => { openBin = openBin === b.code ? "" : b.code; renderBins(); } },
+      el("span", { class: "chip", style: "align-self:flex-start", text: b.code }), el("span", { class: "n", text: items.length + (items.length === 1 ? " sample" : " samples") }), el("span", { class: "small muted", text: b.loc || " " })));
+    if (openBin === b.code) kids.push(el("div", { class: "card", style: "grid-column:1/-1" },
+      el("div", { class: "row", style: "justify-content:space-between" }, el("h3", { text: "Inside " + b.code }),
+        items.length ? null : el("button", { class: "danger", onclick: async () => { try { await db.doc("bins/" + binKey(b.code)).delete(); openBin = ""; toast("Bin deleted"); } catch (e) { writeFailed(e); } }, text: "Delete empty bin" })),
+      items.length ? el("ul", { class: "list" }, items.map(([id, s]) => sampleRow(id, s))) : el("div", { class: "muted", text: "Empty." })));
+  });
+  grid.replaceChildren(...kids);
+}
+
+/* ---------- labels ---------- */
+const picked = new Map();
+function labelItems() {
+  const show = $("lblShow").value, out = [];
+  [...S.bins.values()].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })).forEach(b => out.push({ key: "b:" + b.code, code: b.code, name: b.loc || "", kind: "Bin", detail: "" }));
+  if (show !== "bins") [...S.samples.values()].filter(s => !s.gone && (show === "all" || s.gen)).sort((a, b) => (a.name || "").localeCompare(b.name || "")).forEach(s => out.push({ key: "s:" + s.code, code: s.code, name: s.name || "", kind: "Sample", detail: [s.cat, isStore(s) ? s.store : s.factory, s.itemNo].filter(Boolean).join(" / ") }));
+  return out;
+}
+function chosen() { return labelItems().filter(i => picked.get(i.key) !== false); }
+function renderLabels() {
+  const items = labelItems();
+  $("lblPdf").classList.toggle("hide", !downloads); $("lblXlsx").classList.toggle("hide", !downloads); $("picGo").classList.toggle("hide", !downloads);
+  $("lblMsg").textContent = downloads ? "" : "Saving files isn't available in this view. Open the page in a browser on your computer to download labels.";
+  const box = $("lblChecks");
+  if (!items.length) { box.replaceChildren(el("div", { class: "muted small", style: "padding:8px 0", text: "Nothing to label yet. Add bins first." })); $("lblPrev").replaceChildren(); $("lblCount").textContent = ""; return; }
+  box.replaceChildren(...items.map(i => {
+    const cb = el("input", { type: "checkbox", id: "lb-" + i.key });
+    cb.checked = picked.get(i.key) !== false;
+    cb.addEventListener("change", () => { picked.set(i.key, cb.checked); renderPreview(); });
+    return el("label", {}, cb, el("span", { class: "mono", text: i.code }), el("span", { class: "muted", text: i.kind + (i.name ? " · " + i.name : "") }));
+  }));
+  renderPreview();
+}
+const SUPVAN_PAGE = new URL("print-labels.html", location.href.split(/[?#]/)[0]).href;
+function supvanUrl() {
+  const list = chosen().slice(0, 60); if (!list.length) return SUPVAN_PAGE;
+  const bytes = new TextEncoder().encode(JSON.stringify(list.map(i => [i.code, i.name || "", i.kind === "Bin" ? "" : i.detail || ""]))); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return SUPVAN_PAGE + "?l=" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+$("supvanCopy").onclick = async () => { try { await navigator.clipboard.writeText(supvanUrl()); toast("Print link copied. Paste it into Bluefy."); } catch (e) { toast("Couldn't copy here. Press and hold Print on Supvan and choose Copy Link."); } };
+function renderPreview() {
+  const list = chosen(); renderPicPrev();
+  $("supvanLink").href = supvanUrl(); $("supvanMsg").textContent = !list.length ? "Select at least one label." : list.length > 60 ? "Only the first 60 selected labels go in one link." : list.length + (list.length === 1 ? " label" : " labels") + " in the link.";
+  $("lblCount").textContent = list.length + " labels selected";
+  $("lblPrev").replaceChildren(...list.slice(0, 12).map(i => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    try { JsBarcode(svg, i.code, { format: "CODE128", displayValue: false, margin: 4, height: 44, width: 1.4 }); } catch (e) {}
+    return el("div", { class: "labelprev" }, svg, el("div", { text: i.code }), el("div", { class: "nm", text: i.name || " " }));
+  }));
+}
+$("lblShow").onchange = renderLabels;
+$("lblAll").onclick = () => { labelItems().forEach(i => picked.set(i.key, true)); renderLabels(); };
+$("lblNone").onclick = () => { labelItems().forEach(i => picked.set(i.key, false)); renderLabels(); };
+function asciiOnly(s) { return String(s || "").replace(/[^\x20-\x7e]/g, "?"); }
+function drawLabel(doc, it, x, y, w, h, big) {
+  const o = {}; JsBarcode(o, it.code, { format: "CODE128" });
+  const bits = o.encodings.map(e => e.data).join(""), modules = bits.length, pad = big ? 0.3 : 0.16;
+  const bw = Math.min(w - pad * 2, modules * (big ? 0.022 : 0.015)), m = bw / modules;
+  const bh = big ? 0.8 : 0.42, top = y + (big ? 0.25 : 0.1), x0 = x + (w - bw) / 2;
+  doc.setFillColor(0, 0, 0);
+  for (let i = 0; i < modules;) { if (bits[i] !== "1") { i++; continue; } let j = i; while (j < modules && bits[j] === "1") j++; doc.rect(x0 + i * m, top, (j - i) * m, bh, "F"); i = j; }
+  doc.setFont("courier", "bold"); doc.setFontSize(big ? 26 : 10);
+  doc.text(asciiOnly(it.code), x + w / 2, top + bh + (big ? 0.42 : 0.17), { align: "center" });
+  if (it.name) {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(big ? 12 : 7);
+    const line = doc.splitTextToSize(asciiOnly(it.name), w - pad * 2)[0];
+    doc.text(line, x + w / 2, top + bh + (big ? 0.68 : 0.3), { align: "center" });
+  }
+}
+function buildPdf(list, fmt) {
+  const J = window.jspdf.jsPDF;
+  if (fmt === "roll") {
+    const doc = new J({ unit: "in", format: [2.25, 1.25], orientation: "landscape" });
+    list.forEach((it, i) => { if (i) doc.addPage([2.25, 1.25], "landscape"); drawLabel(doc, it, 0, 0.08, 2.25, 1.25, false); });
+    return doc;
+  }
+  const L = fmt === "5163" ? { cols: 2, rows: 5, w: 4, h: 2, left: 0.15625, top: 0.5, px: 4.1875, py: 2, big: true }
+                           : { cols: 3, rows: 10, w: 2.625, h: 1, left: 0.1875, top: 0.5, px: 2.75, py: 1, big: false };
+  const doc = new J({ unit: "in", format: "letter" }), per = L.cols * L.rows;
+  list.forEach((it, i) => {
+    if (i && i % per === 0) doc.addPage();
+    const k = i % per, col = k % L.cols, row = Math.floor(k / L.cols);
+    drawLabel(doc, it, L.left + col * L.px, L.top + row * L.py, L.w, L.h, L.big);
+  });
+  return doc;
+}
+$("lblPdf").onclick = async () => {
+  const list = chosen(); if (!list.length) return toast("Select at least one label.");
+  try { const doc = buildPdf(list, $("lblFormat").value); await downloads.save({ filename: "barcode-labels.pdf", data: doc.output("blob") }); toast("Label PDF saved"); }
+  catch (e) { if (!e || e.code !== "declined") toast("Couldn't make the label PDF here."); }
+};
+window.__buildPdf = buildPdf;
+/* label pictures for the Katasymbol app: 8 dots per mm, which is the T50M print head */
+const QR_URL = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js", ZIP_URL = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+function picDims() { const v = $("picSize").value; if (v !== "custom") { const p = v.split("x"); return [+p[0], +p[1]]; } return [Math.min(100, Math.max(12, +$("picW").value || 50)), Math.min(150, Math.max(10, +$("picH").value || 30))]; }
+function fitText(x, text, maxW, lines) {
+  const words = String(text || "").split(/\s+/).filter(Boolean), out = []; let cur = "";
+  for (const w of words) { const t = cur ? cur + " " + w : w; if (x.measureText(t).width <= maxW || !cur) cur = t; else { out.push(cur); cur = w; if (out.length === lines) break; } }
+  if (out.length < lines && cur) out.push(cur);
+  if (out.length === lines && words.join(" ").length > out.join(" ").length) { let l = out[lines - 1]; while (l.length > 1 && x.measureText(l + "…").width > maxW) l = l.slice(0, -1); out[lines - 1] = l + "…"; }
+  return out.map(l => { while (l.length > 1 && x.measureText(l).width > maxW) l = l.slice(0, -1); return l; });
+}
+function drawLabelPic(it, wmm, hmm, type) {
+  const W = Math.round(wmm * 8), H = Math.round(hmm * 8), c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); x.fillStyle = "#000"; x.imageSmoothingEnabled = false; x.textBaseline = "top";
+  const m = Math.round(Math.min(W, H) * 0.06), wide = W >= H * 1.25;
+  let tx, ty, tw, th;
+  if (type === "qr") {
+    const q = window.qrcode(0, "M"); q.addData(String(it.code)); q.make(); const n = q.getModuleCount(), quiet = 2;
+    const box = wide ? Math.min(H - 2 * m, Math.round(W * 0.48)) : Math.min(W - 2 * m, Math.round(H * 0.6)), mod = Math.max(2, Math.floor(box / (n + quiet * 2))), size = mod * (n + quiet * 2);
+    const qx = wide ? m : Math.round((W - size) / 2), qy = wide ? Math.round((H - size) / 2) : m;
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(qx + (k + quiet) * mod, qy + (r + quiet) * mod, mod, mod);
+    if (wide) { tx = qx + size + m; ty = m; tw = W - tx - m; th = H - 2 * m; } else { tx = m; ty = qy + size + Math.round(m / 2); tw = W - 2 * m; th = H - ty - m; }
+  } else {
+    const o = {}; JsBarcode(o, String(it.code), { format: "CODE128" }); const bits = o.encodings.map(e => e.data).join("");
+    const mod = Math.max(1, Math.floor((W - 2 * m) / (bits.length + 20))), bw = mod * bits.length, bx = Math.round((W - bw) / 2), bh = Math.round(H * 0.42);
+    for (let i = 0; i < bits.length; i++) if (bits[i] === "1") x.fillRect(bx + i * mod, m, mod, bh);
+    tx = m; ty = m + bh + Math.round(m / 2); tw = W - 2 * m; th = H - ty - m;
+  }
+  if (tw > 40 && th > 20) {
+    let fs = Math.min(Math.round(th * 0.32), 64); x.font = "bold " + fs + "px Arial, Helvetica, sans-serif";
+    while (fs > 14 && x.measureText(String(it.code)).width > tw) { fs -= 2; x.font = "bold " + fs + "px Arial, Helvetica, sans-serif"; }
+    const center = !(type === "qr" && wide); x.textAlign = center ? "center" : "left"; const ax = center ? tx + tw / 2 : tx;
+    x.fillText(String(it.code), ax, ty); let y = ty + Math.round(fs * 1.2);
+    const ns = Math.max(14, Math.min(Math.round(fs * 0.62), 30)); x.font = ns + "px Arial, Helvetica, sans-serif";
+    const room = Math.max(0, Math.floor((ty + th - y) / (ns * 1.18))), nameLines = fitText(x, it.name, tw, Math.min(2, room));
+    nameLines.forEach(l => { x.fillText(l, ax, y); y += Math.round(ns * 1.18); });
+    const ds = Math.max(12, Math.round(ns * 0.8)); x.font = ds + "px Arial, Helvetica, sans-serif";
+    if (it.detail && y + ds <= ty + th) fitText(x, it.detail, tw, 1).forEach(l => x.fillText(l, ax, y));
+  }
+  return c;
+}
+window.__labelPic = drawLabelPic;
+async function picReady() { if ($("picType").value === "qr" && !window.qrcode) await loadScript(QR_URL); }
+async function renderPicPrev() {
+  const host = $("picPrev"), list = chosen(); if (!list.length) return host.replaceChildren();
+  try { await picReady(); const d = picDims(), c = drawLabelPic(list[0], d[0], d[1], $("picType").value); c.style.cssText = "max-width:240px;max-height:240px;border:1px dashed #999;border-radius:4px;background:#fff"; host.replaceChildren(c, el("span", { class: "small muted", text: "Preview of the first selected label, " + d[0] + " × " + d[1] + " mm. " + list.length + " selected." })); }
+  catch (e) { host.replaceChildren(el("span", { class: "small muted", text: "Preview couldn't load. Check your connection." })); }
+}
+["picSize", "picType", "picW", "picH"].forEach(id => $(id).addEventListener("input", () => { const cu = $("picSize").value === "custom"; $("picWf").classList.toggle("hide", !cu); $("picHf").classList.toggle("hide", !cu); renderPicPrev(); }));
+$("picGo").onclick = async () => {
+  const list = chosen(); if (!list.length) return toast("Select at least one label.");
+  if (list.length > 200) return toast("Select up to 200 labels at a time.");
+  try {
+    await picReady(); const d = picDims(), type = $("picType").value, safe = v => String(v).replace(/[^A-Za-z0-9_-]/g, "_");
+    const blob = it => new Promise(r => drawLabelPic(it, d[0], d[1], type).toBlob(r, "image/png"));
+    if (list.length === 1) { await downloads.save({ filename: "label-" + safe(list[0].code) + ".png", data: await blob(list[0]) }); return toast("Picture saved. Add it in the Katasymbol app with the Image tool."); }
+    if (!window.JSZip) await loadScript(ZIP_URL);
+    const zip = new window.JSZip(); for (const it of list) zip.file("label-" + safe(it.code) + ".png", await blob(it));
+    await downloads.save({ filename: "supvan-label-pictures.zip", data: await zip.generateAsync({ type: "blob" }) }); toast(list.length + " pictures saved in one zip file.");
+  } catch (e) { if (!e || e.code !== "declined") toast("Couldn't save the pictures here. Try from a computer."); }
+};
+$("lblXlsx").onclick = async () => {
+  const list = chosen(); if (!list.length) return toast("Select at least one label.");
+  try {
+    await loadXlsx();
+    const ws = XLSX.utils.aoa_to_sheet([["Barcode", "Name", "Details", "Type"]].concat(list.map(i => [String(i.code), i.name || "", i.detail || "", i.kind])));
+    Object.keys(ws).forEach(a => { if (a[0] !== "!" && /^A/.test(a)) { ws[a].t = "s"; ws[a].z = "@"; } });
+    ws["!cols"] = [{ wch: 18 }, { wch: 40 }, { wch: 36 }, { wch: 8 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Labels");
+    await downloads.save({ filename: "supvan-labels.xlsx", data: new Blob([XLSX.write(wb, { type: "array", bookType: "xlsx" })]) });
+    toast("Excel file saved. Import it in the Katasymbol app.");
+  } catch (e) { if (!e || e.code !== "declined") toast("Couldn't make the Excel file here. Try from a computer."); }
+};
+
+/* ---------- activity ---------- */
+function renderActivity() {
+  const all = [];
+  for (const s of S.samples.values()) (s.history || []).forEach(h => all.push({ n: s.name || s.code, h }));
+  all.sort((a, b) => (b.h.t || 0) - (a.h.t || 0));
+  $("actList").replaceChildren(...(all.length ? all.slice(0, 150).map(x => histRow(x.n, x.h)) : [el("li", { class: "muted", text: S.gotSamples ? "No moves yet. Every scan into a bin shows up here." : "Loading…" })]));
+}
+
+route();
+start();
+})();
+</script>
+</body>
+</html>
