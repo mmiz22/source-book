@@ -44,6 +44,12 @@ canvas.prev { max-width: 100%; max-height: 220px; border: 1px dashed #999; borde
 <div class="wrap">
   <h1>Supvan Label Print</h1>
   <div class="status" id="status">Turn the printer on, then tap Connect printer.</div>
+  <div class="card hide" id="bluefyCard">
+    <h2>Open this page in Bluefy to print</h2>
+    <div class="small muted">Safari, Chrome and the Claude app can't use Bluetooth on an iPhone. Bluefy can. Your labels come along.</div>
+    <div class="row"><a id="bluefyLink" href="#" style="font:600 16px/1 inherit;text-decoration:none;background:var(--accent);color:var(--accent-ink);padding:13px 16px;border-radius:8px">Open in Bluefy</a></div>
+    <div class="small muted">Nothing happens? Install the free Bluefy browser from the App Store, then tap the button again.</div>
+  </div>
   <div class="card">
     <div class="row">
       <button class="primary" id="connect">Connect printer</button>
@@ -90,7 +96,7 @@ function setStatus(text, kind) { const e = $("status"); e.textContent = text; e.
 
 /* labels from the link: #l=<base64url of JSON [[code, name, detail], ...]> */
 function readHash() {
-  const m = /[#&]l=([A-Za-z0-9_-]+)/.exec(location.hash); if (!m) return [];
+  const m = /[?&]l=([A-Za-z0-9_-]+)/.exec(location.search) || /[#&]l=([A-Za-z0-9_-]+)/.exec(location.hash); if (!m) return [];
   try {
     const bin = atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
     const arr = JSON.parse(new TextDecoder().decode(bytes));
@@ -231,7 +237,17 @@ $("cancel").onclick = () => { if (st.abort) st.abort.abort(); };
 st.labels = readHash();
 window.addEventListener("hashchange", () => { const l = readHash(); if (l.length) { st.labels = l; render(); } });
 window.__test = { drawLabel, toBitmap, specFromMedia, customSpec, code128 };
-if (!S.webBluetoothSupported()) setStatus("This browser can't use Bluetooth. On an iPhone, open this page in the Bluefy browser. On Android or a computer, use Chrome.", "bad");
+if (!S.webBluetoothSupported()) {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) {
+    // hand this same page, labels included, to the Bluefy browser
+    const target = "bluefy://open?url=" + location.origin + location.pathname + (location.search || (/[#&]l=([A-Za-z0-9_-]+)/.exec(location.hash) ? "?l=" + /[#&]l=([A-Za-z0-9_-]+)/.exec(location.hash)[1] : ""));
+    $("bluefyLink").href = target; $("bluefyCard").classList.remove("hide");
+    setStatus("This browser can't print. Tap Open in Bluefy.", "bad");
+    let tried = false; try { tried = sessionStorage.getItem("bluefyTried") === location.search; sessionStorage.setItem("bluefyTried", location.search); } catch (e) {}
+    if (!tried) setTimeout(() => { location.href = target; }, 400);   // iOS asks "Open in Bluefy?"
+  } else setStatus("This browser can't use Bluetooth. On Android or a computer, use Chrome.", "bad");
+}
 render();
 })();
 </script>
