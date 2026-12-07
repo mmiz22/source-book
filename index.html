@@ -1673,6 +1673,7 @@ function openCompShop(tripId){
     <div class="row"><label class="btn primary simshot">📷 Add photo<input type="file" accept="image/*" id="compimg" multiple hidden></label><button class="btn primary" id="compnext" disabled>✓ Next product</button></div>
     <div id="comptray" class="row"></div>
     <div class="row"><label class="btn simshot" title="Pick many photos from your camera roll. Each photo becomes its own product.">🖼 Bulk add: one photo per product<input type="file" accept="image/*" id="compbulk" multiple hidden></label><span class="status" id="compbulkst"></span></div>
+    <div class="row"><button class="btn" id="compfind" title="Search your factory quotes for a product, by photo or by typing what it is">🔍 Product finder</button><span class="note">Search your quotes for a product by photo or description.</span></div>
     <div class="row">${downloads?`<button class="btn" id="compphoto">Photo report with summary</button><button class="btn" id="compsales">Sales team report (no costs)</button><button class="btn" id="compgen">General report (stores, prices, photos)</button><button class="btn ghost" id="compcsv">Trip report (Excel)</button>`:""}${ex?"":`<button class="btn ghost" id="compnew">Start a new trip</button>`}${downloads?`<button class="btn ghost" id="compday">All stores today (Excel)</button>`:""}</div>
     <div id="complist" class="stack" data-trip=""></div>
     <div id="comptrips" class="stack" data-cur=""></div>`, body=>{
@@ -1705,6 +1706,7 @@ function openCompShop(tripId){
     body.addEventListener("change",async e=>{ const inp=e.target.closest("[data-findadd]"); if(!inp) return; const fs=[...inp.files]; inp.value=""; if(!fs.length) return;
       const x=arr(S.finds).find(y=>y.id===inp.dataset.findadd); if(!x) return; const imgs=[]; for(const f of fs.slice(0,5)){ try{ imgs.push(await shrink(f,2000)); }catch(err){} }
       compQ.push({trip:x.trip,store:x.store||"",imgs,findId:x.id}); compRefresh(); compRun(); });
+    const fb=$("#compfind"); if(fb) fb.onclick=()=>{ flush(); storeV(); openFindSimilar(); };
     const nb=$("#compnew"); if(nb) nb.onclick=()=>{ setTrip(null); toast("New trip. Snap the first product."); };
     const db2=$("#compday"); if(db2) db2.onclick=()=>{ const d0=new Date(); d0.setHours(0,0,0,0); const ids=tripsOf().filter(t=>t.at>=d0.getTime()).map(t=>t.id); if(ids.length) compCsv(ids); else toast("No products today yet"); };
     const gb=$("#compgen"); if(gb) gb.onclick=()=>{ if(trip) compPhotoReport(trip,"general"); else toast("No products in this trip yet"); };
