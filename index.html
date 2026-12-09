@@ -377,6 +377,17 @@ a.hts{color:var(--accent);text-decoration:underline;white-space:nowrap}
 .fit-best{font-weight:700;border-width:2px} .fit-ok{color:var(--ok)} .fit-tight{color:var(--warn)} .fit-over{color:var(--stamp)} .fit-none{color:var(--muted);border-style:dashed}
 .banner{background:var(--accent-soft);color:var(--fg);border-radius:10px;padding:10px 12px;font-size:.86rem;display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .banner span{min-width:0;flex:1 1 240px}
+.tutv{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:block}
+.tutnow{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.tutnow strong{font-size:1rem}
+.tutlist{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.tutlist button{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:start;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:9px 10px;color:var(--fg);font:inherit;cursor:pointer}
+.tutlist button:hover{background:var(--accent-soft)}
+.tutlist button[aria-current="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.tutlist .n{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85rem;padding-top:1px}
+.tutlist .d{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
+.tutlist .len{color:var(--muted);font-size:.8rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tutlist .seen .n::after{content:" ✓";color:var(--accent)}
 /* ---------- quotes grouped by product type ---------- */
 .tgroup{display:grid;gap:6px;margin-top:16px}
 .thead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
@@ -1820,6 +1831,32 @@ function openSheet(title, html, onMount){
   $("#scrim").addEventListener("click",e=>{ if(e.target.id==="scrim") closeSheet(); });
   onMount && onMount($("#sbody"));
 }
+const TUTS=[["82c8dde743414ed9db7e497b274c09ec", "Getting started", "Open the book, put it on your phone as an app, and find your way around.", "1:13"], ["95d0ef92670193a58eb4fc7bd2e1c36a", "Finding a product", "Search in Quotes, sort by cheapest, and narrow with Filters.", "1:02"], ["ac9e01ae613380b99c57b4aa52047de6", "Reading a quote", "Price and trade term, FOB vs EXW, minimum order, quote date, and what a blank means.", "1:06"], ["b8fbba60a0a0eb13498900d17ca5cb8b", "Comparing factories", "Tick up to four items and read price, landed cost and MOQ side by side.", "1:02"], ["782920f4a96c3d52de39ef699103f5fb", "Looking up a factory", "Contacts, status, action buttons, notes, and the factory's files.", "0:56"], ["510f54a775169cc463b384f312c20dc7", "Sending an RFQ", "What an RFQ is, how to make one, and how to track who quoted.", "1:05"], ["91a74c559069f8359c90ffbaee655ca8", "Comp Shop", "Photograph a product in a store, barcode included, and see the matched quote and margin.", "1:05"], ["dc4465a7ee6ab0c46566b0994e2a282b", "Samples", "Request samples and track each one by status and days waiting.", "0:56"], ["92778c1d32ae8a786a8ff6c62bfcdfc5", "Replies and To do", "See who is waiting on you, draft a reply, and check follow-ups.", "0:52"], ["9097c6567c86eae25f2dfc74caab3120", "Adding cards and files", "Scan a business card, scan a stack, or send in a quote or catalog.", "1:00"], ["9f44763df4c5cd256c5fd8498c277a05", "Where the data comes from", "Sources, original files, how fresh a price is, and how to report a gap.", "0:57"]];
+function openTutorials(start){
+  let seen=new Set(); try{ seen=new Set(JSON.parse(localStorage.getItem("sb-tut-seen")||"[]")); }catch(e){}
+  let auto=true; try{ auto=localStorage.getItem("sb-tut-auto")!=="0"; }catch(e){}
+  let cur=Math.max(0,Math.min(TUTS.length-1,start||0)), tok=0; const urls=new Map(); let alive=true;
+  openSheet("Tutorials",`<div class="note">${TUTS.length} short clips, about 11 minutes in all. Tap one, or let them play in order.</div>
+    <video class="tutv" id="tutv" controls playsinline preload="metadata"></video>
+    <div class="tutnow"><strong id="tutt"></strong><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" id="tutprev" type="button">‹ Previous</button><button class="btn sm" id="tutnext" type="button">Next ›</button></span></div>
+    <div class="note" id="tutst"></div>
+    <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tutauto"${auto?" checked":""}> Play the next clip automatically</label>
+    <ol class="tutlist" id="tutlist"></ol>`,()=>{
+    const v=$("#tutv"), st=$("#tutst");
+    const get=async i=>{ if(urls.has(i)) return urls.get(i); const r=await fetch(blobUrl(TUTS[i][0])); if(!r.ok) throw new Error("http "+r.status); const b=new Blob([await r.blob()],{type:"video/mp4"}); const u=URL.createObjectURL(b); urls.set(i,u); return u; };
+    const draw=()=>{ $("#tutlist").innerHTML=TUTS.map((x,i)=>`<li class="${seen.has(x[0])?"seen":""}"><button type="button" data-tut="${i}" aria-current="${i===cur}"><span class="n">${i+1}</span><span><span>${esc(x[1])}</span><span class="d">${esc(x[2])}</span></span><span class="len">${x[3]}</span></button></li>`).join("");
+      $("#tutt").textContent=`${cur+1}. ${TUTS[cur][1]}`; $("#tutprev").disabled=cur===0; $("#tutnext").disabled=cur===TUTS.length-1; };
+    const go=async(i,play)=>{ cur=Math.max(0,Math.min(TUTS.length-1,i)); const my=++tok; draw(); v.pause(); st.textContent="Loading the clip…";
+      try{ const u=await get(cur); if(my!==tok||!alive) return; st.textContent=""; v.src=u; if(play){ const p=v.play(); if(p&&p.catch) p.catch(()=>{}); } if(cur<TUTS.length-1) get(cur+1).catch(()=>{}); }
+      catch(e){ if(my===tok) st.textContent="Couldn't load this clip. Check your connection and that you are signed in, then tap it again."; } };
+    v.addEventListener("ended",()=>{ seen.add(TUTS[cur][0]); try{ localStorage.setItem("sb-tut-seen",JSON.stringify([...seen])); }catch(e){} if($("#tutauto").checked&&cur<TUTS.length-1) go(cur+1,true); else draw(); });
+    $("#tutauto").onchange=e=>{ try{ localStorage.setItem("sb-tut-auto",e.target.checked?"1":"0"); }catch(_){} };
+    $("#tutprev").onclick=()=>go(cur-1,true); $("#tutnext").onclick=()=>go(cur+1,true);
+    $("#tutlist").addEventListener("click",e=>{ const b=e.target.closest("[data-tut]"); if(b){ go(+b.dataset.tut,true); v.scrollIntoView({block:"nearest",behavior:"smooth"}); } });
+    go(cur,false);
+  });
+  sheetClose=()=>{ alive=false; tok++; urls.forEach(u=>URL.revokeObjectURL(u)); urls.clear(); };
+}
 function closeSheet(){ $("#sheetRoot").innerHTML=""; sheetClose&&sheetClose(); sheetClose=null; }
 document.addEventListener("keydown",e=>{ if(e.key!=="Escape") return; if($("#viewerRoot").firstChild){ closeViewer(); return; } if($("#scrim")) closeSheet(); });
 
@@ -2237,7 +2274,7 @@ function renderDash(L,shown){
   const untagged=lines.filter(x=>!x.ty).length;
   const pipe=STATUSES.map(st=>[st,smp.filter(x=>(x.status||"Requested")===st).length]);
   const rel=t=>{ const d=Math.floor((now-t)/864e5); return d<=0?"today":d===1?"yesterday":`${d} days ago`; };
-  L.innerHTML=`<div class="dash">
+  L.innerHTML=`<div class="dash"><div class="banner"><span>New to the Source Book? Watch the short tutorials, one topic per clip.</span><button class="btn sm" data-act="tutorials">🎬 Tutorials</button></div>
     <div class="kpis">
       ${kpi(sups.length,"Factories",newWk.length?`+${newWk.length} this week`:"","f")}
       ${kpi(lines.length,"Quoted items",`${new Set(lines.map(x=>x.q.supplierId)).size} factories quoting`,"q")}
@@ -3363,6 +3400,7 @@ $("#list").addEventListener("click",e=>{
   const mo=e.target.closest("[data-more]"); if(mo){ S.openGroups.add(mo.dataset.more); render(); return; }
   const ts=e.target.closest("[data-tsort]"); if(ts){ const k=ts.dataset.tsort; S.tsort = S.tsort.k===k ? {k,dir:-S.tsort.dir} : {k,dir:["name","cat","src"].includes(k)?1:-1}; render(); return; }
   if(e.target.closest('[data-act="findsim"]')) return openFindSimilar();
+  if(e.target.closest('[data-act="tutorials"]')) return openTutorials();
   if(e.target.closest('[data-act="settings"]')) return openSettings();
   if(e.target.closest('[data-act="tag"]')) return runTagging();
   if(e.target.closest('[data-act="rscan"]')) return runReplyScan();
@@ -4049,6 +4087,7 @@ render();
     if(canWrite&&db){ const rb=document.createElement("button"); rb.className="btn sm"; rb.id="rfqnew"; rb.textContent="📝 Make RFQ"; rb.onclick=()=>openRfq(null); $(".brand").append(rb);
       const sb=document.createElement("button"); sb.className="btn sm"; sb.id="samplenew"; sb.textContent="📦 Sample request"; sb.onclick=()=>openRfq(null,null,null,"sample"); $(".brand").append(sb); }
     if(sample&&imgOK&&assets&&db){ const cs=document.createElement("button"); cs.className="btn sm"; cs.id="compshop"; cs.textContent="🛒 Comp shop"; cs.onclick=()=>openCompShop(); $(".brand").append(cs); }
+    if(!document.getElementById("tutbtn")){ const tu=document.createElement("button"); tu.className="btn sm"; tu.id="tutbtn"; tu.textContent="🎬 Tutorials"; tu.onclick=()=>openTutorials(); $(".brand").append(tu); }
     if(sample){ const ak=document.createElement("button"); ak.className="btn sm"; ak.id="askbtn"; ak.textContent="💬 Ask Claude"; ak.onclick=openAsk; $(".brand").append(ak); }
     if(sample){ const fs=document.createElement("button"); fs.className="btn sm"; fs.id="findsim"; fs.textContent="📷 Find similar"; fs.onclick=openFindSimilar; $(".brand").append(fs); }
     else if(assets&&db){ const fs=document.createElement("button"); fs.className="btn sm"; fs.id="findsim"; fs.textContent="📷 Find similar"; fs.onclick=()=>{ window.__dbPreset="find"; openDropBox(); }; $(".brand").append(fs); }
