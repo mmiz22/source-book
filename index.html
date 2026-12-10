@@ -381,6 +381,14 @@ a.hts{color:var(--accent);text-decoration:underline;white-space:nowrap}
 .ppline b{color:var(--fg);font-family:var(--mono);font-weight:500;font-variant-numeric:tabular-nums}
 .askbar{display:flex;gap:8px;align-items:center;margin:0}
 .askbar[hidden]{display:none}
+.ptest{display:grid;gap:8px}
+.ptest .pt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;background:var(--bg)}
+.ptest .pt h4{margin:0;font-size:.95rem;display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+.ptest .pt ol{margin:0;padding-left:20px;display:grid;gap:3px;font-size:.88rem}
+.ptest .res{font-size:.8rem;font-weight:600;white-space:nowrap}
+.ptest .res.ok{color:var(--ok)} .ptest .res.bad{color:var(--stamp)} .ptest .res.wait{color:var(--muted)}
+.ptest .pt textarea{min-height:44px}
+.ptest .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
 main .wrap.askwrap{padding-block:12px 0;display:block}
 main .wrap.askwrap+.wrap{padding-top:12px}
 .askbar input{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--bg);color:var(--fg);font:inherit}
@@ -1874,6 +1882,55 @@ function openTutorials(start){
     go(cur,false);
   });
   sheetClose=()=>{ alive=false; tok++; urls.forEach(u=>URL.revokeObjectURL(u)); urls.clear(); };
+}
+const PT_MANUAL=[
+  ["barcode","Comp shop reads the barcode and part number",["Close this test, tap Comp shop, and enter any store name.","Tap Add photo. Photograph one product: front, back, price tag and the barcode. Tap Next product.","Wait for it to finish reading.","Pass if the item shows a Part # and a Barcode line and the numbers match the package."]],
+  ["ask","Ask bar gives a sensible answer",["Close this test, tap Quotes and search: bluetooth speaker","In the box “Ask anything about these results…” type: Which of these is cheapest and what is the MOQ?","Pass if an answer comes back and it names factories and prices you can see in the results."]],
+  ["tutorials","Tutorials play and continue",["Close this test, tap Dashboard, then the Tutorials button.","Play clip 1 with your sound on. Drag near the end and let it finish.","Pass if you hear the voices and clip 2 starts on its own."]],
+  ["pkgfield","“Of which packaging” field works",["Close this test, open any factory, and tap Add quote.","Add one item named TEST with unit price 2.00 and “Of which packaging” 0.25. Save.","Pass if the item shows Product $1.75, Packaging $0.25, Total $2.00. Then delete that test quote."]],
+  ["pkgread","Reading a quote sheet keeps packaging separate",["Open a factory, tap Add quote, and attach a spreadsheet quote that has separate product and packaging columns (a returned RFQ works).","Tap Read the quote and wait.","Pass if each item comes in with packaging filled in and unit price = product + packaging. You do not need to save it.","Tap Skip if you have no such file on your phone."]],
+  ["homeapp","Opens from the home screen like an app",["If you added the Source Book to your home screen, open it from that icon.","Pass if it opens full screen without the browser address bar. Tap Skip if you have not added it."]]];
+function openPhoneTest(){
+  let st={}; try{ st=JSON.parse(localStorage.getItem("sb-ptest")||"{}")||{}; }catch(e){}
+  st.manual=st.manual||{}; const keep=()=>{ try{ localStorage.setItem("sb-ptest",JSON.stringify(st)); }catch(e){} };
+  const auto=[]; let autoDone=false;
+  openSheet("Phone test",`<p class="note" style="margin:0">Part 1 runs by itself. Part 2 is six things to try: after each one, come back here (＋ menu → Phone test) and tap Pass or Fail. Your answers are kept until you send them. When you are done, tap Send results and tell Claude.</p>
+    <div class="label">Part 1 · Automatic checks</div><div class="ptest" id="ptauto"></div>
+    <div class="label">Part 2 · Try these yourself</div><div class="ptest" id="ptman"></div>
+    <div class="row"><button class="btn primary" id="ptsend">Send results</button><button class="btn ghost" id="ptreset">Start over</button><span class="status" id="ptmsg"></span></div>`,body=>{
+    const A=$("#ptauto"), M=$("#ptman");
+    const drawA=()=>{ A.innerHTML=auto.map(x=>`<div class="pt"><h4><span>${esc(x.name)}</span><span class="res ${x.ok==null?"wait":x.ok?"ok":"bad"}">${x.ok==null?"Checking…":x.ok?"✓ Pass":"✗ Fail"}</span></h4>${x.detail?`<div class="note">${esc(x.detail)}</div>`:""}</div>`).join(""); };
+    const drawM=()=>{ M.innerHTML=PT_MANUAL.map(([id,name,steps],i)=>{ const r=st.manual[id]||{}; return `<div class="pt" data-ptid="${id}"><h4><span>${i+1}. ${esc(name)}</span><span class="res ${r.result==="pass"?"ok":r.result==="fail"?"bad":"wait"}">${r.result==="pass"?"✓ Pass":r.result==="fail"?"✗ Fail":r.result==="skip"?"Skipped":"Not done"}</span></h4><ol>${steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol>
+      <div class="row"><button class="btn sm" data-ptr="pass" aria-pressed="${r.result==="pass"}">Pass</button><button class="btn sm" data-ptr="fail" aria-pressed="${r.result==="fail"}">Fail</button><button class="btn sm ghost" data-ptr="skip" aria-pressed="${r.result==="skip"}">Skip</button></div>
+      <textarea data-ptnote placeholder="What happened? (needed if it failed)" aria-label="Notes for ${esc(name)}">${esc(r.note||"")}</textarea></div>`; }).join(""); };
+    drawM();
+    M.addEventListener("click",e=>{ const b=e.target.closest("[data-ptr]"); if(!b) return; const id=b.closest("[data-ptid]").dataset.ptid; st.manual[id]={...(st.manual[id]||{}),result:b.dataset.ptr,at:Date.now()}; keep(); drawM(); });
+    M.addEventListener("input",e=>{ const n=e.target.closest("[data-ptnote]"); if(!n) return; const id=n.closest("[data-ptid]").dataset.ptid; st.manual[id]={...(st.manual[id]||{}),note:n.value.slice(0,600)}; keep(); });
+    const add=(id,name)=>{ const x={id,name,ok:null,detail:""}; auto.push(x); drawA(); return (ok,detail)=>{ x.ok=!!ok; x.detail=String(detail||"").slice(0,300); drawA(); }; };
+    (async()=>{
+      add("signin","Signed in and able to save")(!!db&&canWrite, db?(canWrite?"":"This sign-in is read-only."):"No connection to the book.");
+      const nl=S.quotes.reduce((n,q)=>n+arr(q.lines).length,0); add("book","Your book is loaded")(S.sup.size>100&&nl>1000,`${S.sup.size} factories, ${nl} quoted items`);
+      { const done=add("split","Product, packaging and total"); let hit=null; for(const q of S.quotes){ for(const l of arr(q.lines)){ if(num(l.pkg)>0){ hit={q,l}; break; } } if(hit) break; }
+        if(!hit) done(false,"No quote on this phone has packaging split out. Refresh the app and run the test again."); else { const s=ppSplit(hit.q,hit.l); done(s&&s.how==="stated", s?`${String(hit.l.item||"").slice(0,50)}: ${ppText(hit.q,hit.l)}`:"Could not work out the split."); } }
+      add("askbar","Ask bar is showing")(!!sample&&!$("#askbar").hidden, sample?"":"Instant reading is off on this phone. Turn it on in the ＋ menu, then run the test again.");
+      { const done=add("claude","Claude answers on this phone"); if(!sample) done(false,"Instant reading is off, so Ask, card reading and quote reading will not work."); else { try{ const t0=Date.now(); const r=await sample("Reply with only the word OK.",{modelTier:"quick"}); done(/ok/i.test(String(r&&r.text||"")),`Answered in ${((Date.now()-t0)/1000).toFixed(1)} s`); }catch(e){ done(false,"Error: "+String(e&&(e.code||e.message)||"unknown")); } } }
+      { const done=add("clip","Tutorial video loads"); try{ const t0=Date.now(); const r=await fetch(blobUrl(TUTS[0][0])); const b=r.ok?await r.blob():null; done(!!b&&b.size>500000, b?`${(b.size/1e6).toFixed(1)} MB in ${((Date.now()-t0)/1000).toFixed(1)} s`:"Error "+r.status); }catch(e){ done(false,"Error: "+String(e&&e.message||"unknown")); } }
+      { const done=add("camera","Camera can be used"); done(!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)||("capture" in document.createElement("input")),""); }
+      autoDone=true;
+    })();
+    $("#ptreset").onclick=()=>{ st={manual:{}}; keep(); drawM(); $("#ptmsg").textContent="Cleared."; };
+    $("#ptsend").onclick=async()=>{ const msg=$("#ptmsg"), btn=$("#ptsend");
+      if(!autoDone){ msg.textContent="Part 1 is still running. Try again in a few seconds."; return; }
+      if(!db||!canWrite){ msg.textContent="Can't save from this sign-in."; msg.className="status err"; return; }
+      btn.disabled=true; msg.className="status"; msg.textContent="Sending…";
+      const run={at:Date.now(), when:new Date().toString().slice(0,33), device:navigator.userAgent.slice(0,200), screen:`${screen.width}x${screen.height}`, homeScreenApp:!!(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true,
+        auto:auto.map(x=>({id:x.id,ok:x.ok,detail:x.detail})), manual:PT_MANUAL.map(([id,name])=>({id,name,result:(st.manual[id]||{}).result||"not done",note:(st.manual[id]||{}).note||""}))};
+      try{ let prev=[]; try{ const d=await db.doc("settings/selftest").get(); prev=arr(d&&(typeof d.data==="function"?d.data():d)?.runs); }catch(e){}
+        await db.doc("settings/selftest").set({runs:[run,...prev].slice(0,8),updatedAt:Date.now()});
+        msg.className="status ok"; msg.textContent="Sent. Tell Claude “test done” and it will read the results."; }
+      catch(e){ msg.className="status err"; msg.textContent="Couldn't send: "+String(e&&(e.code||e.message)||"error"); }
+      btn.disabled=false; };
+  });
 }
 function closeSheet(){ $("#sheetRoot").innerHTML=""; sheetClose&&sheetClose(); sheetClose=null; }
 document.addEventListener("keydown",e=>{ if(e.key!=="Escape") return; if($("#viewerRoot").firstChild){ closeViewer(); return; } if($("#scrim")) closeSheet(); });
@@ -4114,6 +4171,7 @@ render();
     if(canWrite&&db){ const rb=document.createElement("button"); rb.className="btn sm"; rb.id="rfqnew"; rb.textContent="📝 Make RFQ"; rb.onclick=()=>openRfq(null); $(".brand").append(rb);
       const sb=document.createElement("button"); sb.className="btn sm"; sb.id="samplenew"; sb.textContent="📦 Sample request"; sb.onclick=()=>openRfq(null,null,null,"sample"); $(".brand").append(sb); }
     if(sample&&imgOK&&assets&&db){ const cs=document.createElement("button"); cs.className="btn sm"; cs.id="compshop"; cs.textContent="🛒 Comp shop"; cs.onclick=()=>openCompShop(); $(".brand").append(cs); }
+    if(!document.getElementById("ptestbtn")){ const pb=document.createElement("button"); pb.className="btn sm ghost"; pb.id="ptestbtn"; pb.textContent="🧪 Phone test"; pb.onclick=openPhoneTest; $(".brand").append(pb); }
     if(!document.getElementById("tutbtn")){ const tu=document.createElement("button"); tu.className="btn sm"; tu.id="tutbtn"; tu.textContent="🎬 Tutorials"; tu.onclick=()=>openTutorials(); $(".brand").append(tu); }
     if(sample){ const ak=document.createElement("button"); ak.className="btn sm"; ak.id="askbtn"; ak.textContent="💬 Ask Claude"; ak.onclick=()=>openAsk(); drawAskBar(); $("#askbar").addEventListener("submit",e=>{ e.preventDefault(); const b=$("#askbarq"), q=b.value.trim(); if(!q) return; b.value=""; openAsk(askScope(),q); }); $(".brand").append(ak); }
     if(sample){ const fs=document.createElement("button"); fs.className="btn sm"; fs.id="findsim"; fs.textContent="📷 Find similar"; fs.onclick=openFindSimilar; $(".brand").append(fs); }
