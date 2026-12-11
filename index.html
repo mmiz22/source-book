@@ -381,6 +381,19 @@ a.hts{color:var(--accent);text-decoration:underline;white-space:nowrap}
 .ppline b{color:var(--fg);font-family:var(--mono);font-weight:500;font-variant-numeric:tabular-nums}
 .askbar{display:flex;gap:8px;align-items:center;margin:0}
 .askbar[hidden]{display:none}
+.brief{display:grid;gap:14px}
+.brief h3{margin:0 0 6px;font-size:.95rem;display:flex;gap:8px;align-items:baseline}
+.brief h3 .n{font-family:var(--mono);font-size:.8rem;color:var(--muted);font-weight:500}
+.brow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--fg);font:inherit;cursor:pointer}
+.brow+.brow{margin-top:5px}
+.brow .t{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.brow .s{grid-column:1/-1;color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+.brow .b{font-size:.78rem;white-space:nowrap;color:var(--muted)}
+.brow .b.exp{color:var(--stamp);font-weight:600} .brow .b.soon{color:var(--accent);font-weight:600}
+.brow .b.up{color:var(--stamp)} .brow .b.down{color:var(--ok)}
+.pchg{font-size:.78rem;color:var(--muted);margin-top:2px}
+.pchg .up{color:var(--stamp);font-weight:600} .pchg .down{color:var(--ok);font-weight:600}
+.res-Pass{color:var(--ok);font-weight:600} .res-Fail{color:var(--stamp);font-weight:600} .res-Needschanges{color:var(--accent);font-weight:600}
 .ptest{display:grid;gap:8px}
 .ptest .pt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;background:var(--bg)}
 .ptest .pt h4{margin:0;font-size:.95rem;display:flex;gap:8px;align-items:baseline;justify-content:space-between}
@@ -838,7 +851,14 @@ function ppSplit(q,l){ const p=num(l&&l.price); if(p==null) return null; const c
   if(noPackLine(q,l)){ const e=pick((q.landed||{}).packPerUnit,S.settings.packPerUnit)??0, u=toUsd(p,cur); return {how:"est",prod:money(p,cur),pack:usd(e),total:u!=null?usd(u+e):"—"}; }
   return {how:"incl",prod:"",pack:"",total:money(p,cur)}; }
 function ppText(q,l){ const s=ppSplit(q,l); if(!s) return ""; return s.how==="stated"?`Product ${s.prod} + packaging ${s.pack} = total ${s.total}`:s.how==="est"?`Product ${s.prod} + packaging ${s.pack} (estimate, not in the quote) = total ${s.total}`:`Total ${s.total} (packaging included, not split by the factory)`; }
-function ppHtml(q,l){ const s=ppSplit(q,l); if(!s) return ""; return `<div class="ppline">${s.how==="incl"?`<span>Total <b>${s.total}</b></span><span class="note">packaging included, not split by the factory</span>`:`<span>Product <b>${s.prod}</b></span><span>Packaging <b>${s.pack}</b>${s.how==="est"?` <span class="note">est.</span>`:""}</span><span>Total <b>${s.total}</b></span>`}</div>`; }
+/* price history: the same item from the same factory in an earlier quote */
+let PH={src:null,map:null};
+function phKey(q,l){ const sku=String(l.sku||"").trim().toLowerCase(); const it=String(l.item||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().slice(0,60); return sku.length>=3?`${q.supplierId}|s|${sku}`:it.length>=8?`${q.supplierId}|i|${it}`:""; }
+function phIndex(){ if(PH.src===S.quotes&&PH.map) return PH.map; const m=new Map(); for(const q of S.quotes){ for(const l of arr(q.lines)){ const p=num(l.price), k=phKey(q,l); if(p==null||!k||!q.date) continue; if(!m.has(k)) m.set(k,[]); m.get(k).push({d:String(q.date),p,qid:q.id,cur:q.currency||"USD"}); } } PH={src:S.quotes,map:m}; return m; }
+function priceChange(q,l){ const k=phKey(q,l), p=num(l.price); if(!k||p==null||!q.date) return null; const prev=(phIndex().get(k)||[]).filter(x=>x.qid!==q.id&&x.d<String(q.date)&&x.cur===(q.currency||"USD")).sort((a,b)=>b.d.localeCompare(a.d))[0]; if(!prev||!prev.p) return null; const pct=(p-prev.p)/prev.p*100; return {prev:prev.p,date:prev.d,pct,cur:prev.cur,same:Math.abs(pct)<0.05}; }
+function priceChangeHtml(q,l){ const c=priceChange(q,l); if(!c) return ""; return `<div class="pchg">Was <b style="font-family:var(--mono);font-weight:500">${money(c.prev,c.cur)}</b> on ${esc(c.date)} · ${c.same?"no change":`<span class="${c.pct>0?"up":"down"}">${c.pct>0?"up":"down"} ${Math.abs(c.pct).toFixed(1)}%</span>`}</div>`; }
+function ppHtml(q,l){ return ppHtml0(q,l)+priceChangeHtml(q,l); }
+function ppHtml0(q,l){ const s=ppSplit(q,l); if(!s) return ""; return `<div class="ppline">${s.how==="incl"?`<span>Total <b>${s.total}</b></span><span class="note">packaging included, not split by the factory</span>`:`<span>Product <b>${s.prod}</b></span><span>Packaging <b>${s.pack}</b>${s.how==="est"?` <span class="note">est.</span>`:""}</span><span>Total <b>${s.total}</b></span>`}</div>`; }
 function landed(q,l){
   const fob=toUsd(l.price,q.currency); if(fob==null) return null;
   const L=q.landed||{}, t=num(l.target);
@@ -1932,6 +1952,149 @@ function openPhoneTest(){
       btn.disabled=false; };
   });
 }
+/* ---------- orders ---------- */
+const ORDER_STAT=["Draft","PO sent","In production","Shipped","Delivered","Closed"];
+function orderOpen(o){ return !["Delivered","Closed"].includes(o.status||"Draft"); }
+function orderRow(o){ const s=S.sup.get(o.supplierId); const d=o.shipDate?Math.ceil((Date.parse(o.shipDate)-Date.now())/864e5):null; const late=d!=null&&d<0&&orderOpen(o)&&o.status!=="Shipped";
+  return `<button class="brow" data-order="${esc(o.id)}"><span class="t">${esc(o.item||"Order")}${o.po?` · PO ${esc(o.po)}`:""}</span><span class="b ${late?"exp":d!=null&&d<=14&&orderOpen(o)?"soon":""}">${esc(o.status||"Draft")}${o.shipDate?` · ${late?`ship date passed ${-d}d ago`:`ships ${esc(o.shipDate)}`}`:""}</span><span class="s">${esc([s?.company||"Factory",o.qty?`${o.qty} pcs`:"",num(o.unitPrice)!=null?money(o.unitPrice,"USD"):"",o.payment].filter(Boolean).join(" · "))}${o.openQs?`<br><b>Open:</b> ${esc(o.openQs)}`:""}</span></button>`; }
+function wireOrders(root){ root.addEventListener("click",e=>{ const b=e.target.closest("[data-order]"); if(b){ const o=arr(S.orders).find(x=>x.id===b.dataset.order); if(o) openOrderForm(o.supplierId,o); } }); }
+function openOrders(){ const all=arr(S.orders).slice().sort((a,b)=>String(a.shipDate||"9999").localeCompare(String(b.shipDate||"9999")));
+  const open=all.filter(orderOpen), done=all.filter(o=>!orderOpen(o));
+  openSheet("Orders",`<p class="note" style="margin:0">Purchase orders in progress: PO number, ship date, payment terms and what is still open with the factory.</p>
+    ${canWrite?`<div class="row"><button class="btn primary" id="ordnew">＋ Add order</button></div>`:""}
+    <div class="brief"><div><h3>Open <span class="n">${open.length}</span></h3>${open.map(orderRow).join("")||`<div class="note">No open orders yet.</div>`}</div>
+    ${done.length?`<div><h3>Finished <span class="n">${done.length}</span></h3>${done.map(orderRow).join("")}</div>`:""}</div>`,body=>{ wireOrders(body); const n=body.querySelector("#ordnew"); if(n) n.onclick=()=>openOrderForm(null,null); }); }
+function openOrderForm(supplierId, existing){
+  const x=existing||{status:"Draft",orderDate:today()}; const sups=[...S.sup.values()].filter(s=>s.company).sort((a,b)=>String(a.company).localeCompare(String(b.company)));
+  const cur=S.sup.get(supplierId||x.supplierId);
+  openSheet(existing?"Edit order":"Add order",`
+    <div class="field"><label class="label" for="or-sup">Factory</label><input id="or-sup" list="or-sups" value="${esc(cur?.company||"")}" placeholder="Start typing the factory name" ${existing||supplierId?"readonly":""}><datalist id="or-sups">${sups.map(s=>`<option value="${esc(s.company)}">`).join("")}</datalist></div>
+    <div class="field"><label class="label" for="or-item">Item</label><input id="or-item" value="${esc(x.item||"")}" placeholder="What is being ordered?"></div>
+    <div class="grid2">
+      <div class="field"><label class="label" for="or-po">PO number</label><input id="or-po" value="${esc(x.po||"")}"></div>
+      <div class="field"><label class="label" for="or-part">Our part number</label><input id="or-part" value="${esc(x.part||"")}"></div>
+      <div class="field"><label class="label" for="or-qty">Quantity</label><input id="or-qty" inputmode="numeric" value="${esc(x.qty||"")}"></div>
+      <div class="field"><label class="label" for="or-price">Unit price (USD)</label><input id="or-price" inputmode="decimal" value="${esc(x.unitPrice||"")}"></div>
+      <div class="field"><label class="label" for="or-stat">Status</label><select id="or-stat">${ORDER_STAT.map(c=>`<option ${(x.status||"Draft")===c?"selected":""}>${c}</option>`).join("")}</select></div>
+      <div class="field"><label class="label" for="or-date">Order date</label><input type="date" id="or-date" value="${esc(x.orderDate||"")}"></div>
+      <div class="field"><label class="label" for="or-ship">Ship date (CRD)</label><input type="date" id="or-ship" value="${esc(x.shipDate||"")}"></div>
+      <div class="field"><label class="label" for="or-port">Port / trade term</label><input id="or-port" value="${esc(x.port||"")}" placeholder="FOB Yantian"></div>
+    </div>
+    <div class="field"><label class="label" for="or-pay">Payment terms</label><input id="or-pay" value="${esc(x.payment||"")}" placeholder="30% deposit, balance before shipment"></div>
+    <div class="field"><label class="label" for="or-pack">Packing</label><input id="or-pack" value="${esc(x.packing||"")}" placeholder="6 per inner, 24 per master"></div>
+    <div class="field"><label class="label" for="or-open">Open questions</label><textarea id="or-open" placeholder="What are you still waiting on from the factory?">${esc(x.openQs||"")}</textarea></div>
+    <div class="field"><label class="label" for="or-notes">Notes</label><textarea id="or-notes">${esc(x.notes||"")}</textarea></div>
+    <div class="row"><button class="btn primary" id="or-save">${existing?"Save changes":"Save order"}</button>${existing?`<button class="btn danger" id="or-del">Delete</button>`:""}<span class="status" id="or-msg"></span></div><div id="or-conf"></div>`,body=>{
+    const v=id=>body.querySelector(id).value.trim(), msg=body.querySelector("#or-msg");
+    body.querySelector("#or-save").onclick=async()=>{
+      const sid=supplierId||x.supplierId||(sups.find(s=>String(s.company).toLowerCase()===v("#or-sup").toLowerCase())||{}).id;
+      if(!sid){ msg.textContent="Pick a factory from the list."; msg.className="status err"; return; }
+      if(!v("#or-item")){ msg.textContent="Add the item."; msg.className="status err"; return; }
+      const btn=body.querySelector("#or-save"); btn.disabled=true; msg.className="status"; msg.textContent="Saving…";
+      try{ const doc={...stripMeta(x),supplierId:sid,item:v("#or-item"),po:v("#or-po"),part:v("#or-part"),qty:v("#or-qty"),unitPrice:v("#or-price"),status:v("#or-stat"),orderDate:v("#or-date"),shipDate:v("#or-ship"),port:v("#or-port"),payment:v("#or-pay"),packing:v("#or-pack"),openQs:v("#or-open"),notes:v("#or-notes"),updatedAt:Date.now()};
+        if(!existing) doc.createdAt=Date.now();
+        await (existing?db.doc("orders/"+x.id):db.collection("orders").doc()).set(doc); toast("Order saved"); setTimeout(openOrders,60);
+      }catch(e){ btn.disabled=false; msg.className="status err"; msg.textContent="Couldn't save ("+(e.code||"error")+"). Try again."; } };
+    const del=body.querySelector("#or-del"); if(del) del.onclick=()=>{ const c=body.querySelector("#or-conf");
+      c.innerHTML=`<div class="confirm"><span>Delete this order record?</span><div class="row"><button class="btn danger sm" id="y">Delete order</button><button class="btn sm" id="n">Keep</button></div></div>`;
+      c.querySelector("#n").onclick=()=>c.innerHTML=""; c.querySelector("#y").onclick=async()=>{ try{ await db.doc("orders/"+x.id).delete(); toast("Order deleted"); setTimeout(openOrders,60);}catch(e){ toast("Couldn't delete: "+(e.code||"error")); } }; };
+  }); }
+
+/* ---------- morning brief ---------- */
+function briefData(){
+  const sups=[...S.sup.values()], nm=id=>S.sup.get(id)?.company||S.sup.get(id)?.companyChinese||"Factory";
+  const me=sups.map(s=>({s,r:replyState(s)})).filter(x=>x.r&&x.r.who==="me").sort((a,b)=>(a.r.d??999)-(b.r.d??999));
+  const nudge=sups.map(s=>({s,r:replyState(s)})).filter(x=>x.r&&x.r.who==="them"&&x.r.d!=null&&x.r.d>=NUDGE_DAYS).sort((a,b)=>b.r.d-a.r.d);
+  const follow=sups.map(s=>({s,f:followState(s)})).filter(x=>x.f&&x.f.cls).sort((a,b)=>Date.parse(a.s.followUp)-Date.parse(b.s.followUp));
+  const samp=S.samples.filter(x=>["Requested","Shipped"].includes(x.status||"Requested")).map(x=>({x,d:daysSince(x.requested)})).sort((a,b)=>(b.d??0)-(a.d??0));
+  const untested=S.samples.filter(x=>x.status==="Received"&&!x.result);
+  const orders=arr(S.orders).filter(orderOpen).sort((a,b)=>String(a.shipDate||"9999").localeCompare(String(b.shipDate||"9999")));
+  const since=new Date(); since.setHours(0,0,0,0); since.setDate(since.getDate()-(since.getDay()===1?3:1)); const t0=since.getTime();
+  const newQ=S.quotes.filter(q=>num(q.createdAt)>=t0).sort((a,b)=>b.createdAt-a.createdAt);
+  const changes=[]; for(const q of newQ) for(const l of arr(q.lines)){ const c=priceChange(q,l); if(c&&!c.same) changes.push({q,l,c}); }
+  const newS=sups.filter(s=>num(s.createdAt)>=t0);
+  return {me,nudge,follow,samp,untested,orders,newQ,changes,newS,nm,sinceLabel:since.toLocaleDateString(undefined,{weekday:"long"})};
+}
+function openBrief(){
+  const B=briefData(), sec=(title,n,html,empty)=>`<div><h3>${title} <span class="n">${n}</span></h3>${html||`<div class="note">${empty}</div>`}</div>`;
+  const cap=(a,n,f)=>a.slice(0,n).map(f).join("")+(a.length>n?`<div class="note" style="margin-top:6px">and ${a.length-n} more</div>`:"");
+  openSheet("Morning brief",`<p class="note" style="margin:0">${new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}. Tap any line to open it.</p><div class="brief">
+    ${sec("Waiting on you",B.me.length,cap(B.me,12,({s,r})=>`<button class="brow" data-bopen="${esc(s.id)}"><span class="t">${esc(s.company||s.companyChinese||"Factory")}</span><span class="b ${r.cls}">${r.d==null?"":r.d===0?"today":r.d+"d"}</span><span class="s">${esc(String(lastNote(s)||s.replyNote||"").slice(0,150))}</span></button>`),"Nobody is waiting on you.")}
+    ${sec("Follow-ups due",B.follow.length,cap(B.follow,8,({s,f})=>`<button class="brow" data-bopen="${esc(s.id)}"><span class="t">${esc(s.company||"Factory")}</span><span class="b ${f.cls}">${esc(f.txt)}</span><span class="s">${esc(s.followNote||"")}</span></button>`),"No follow-ups due.")}
+    ${sec("Orders in progress",B.orders.length,cap(B.orders,8,orderRow),"No open orders. Add one from the ＋ menu → Orders.")}
+    ${sec("Samples on the way",B.samp.length,cap(B.samp,8,({x,d})=>`<button class="brow" data-bopen="${esc(x.supplierId)}"><span class="t">${esc(x.item||"Sample")}</span><span class="b ${d!=null&&d>=SAMPLE_WAIT_DAYS*2?"exp":d!=null&&d>=SAMPLE_WAIT_DAYS?"soon":""}">${d==null?"":d+"d waiting"}</span><span class="s">${esc([B.nm(x.supplierId),x.status||"Requested",x.tracking].filter(Boolean).join(" · "))}</span></button>`),"No samples in transit.")}
+    ${B.untested.length?sec("Samples received, not tested",B.untested.length,cap(B.untested,8,x=>`<button class="brow" data-bopen="${esc(x.supplierId)}"><span class="t">${esc(x.item||"Sample")}</span><span class="b">${esc(x.received||"")}</span><span class="s">${esc(B.nm(x.supplierId))}</span></button>`),""):""}
+    ${sec(`New prices since ${B.sinceLabel}`,B.newQ.length,cap(B.newQ,10,q=>{ const ls=arr(q.lines).filter(l=>num(l.price)!=null); const lo=ls.length?Math.min(...ls.map(l=>num(l.price))):null; return `<button class="brow" data-bopen="${esc(q.supplierId)}"><span class="t">${esc(B.nm(q.supplierId))}</span><span class="b">${ls.length} item${ls.length===1?"":"s"}${lo!=null?` · from ${money(lo,q.currency||"USD")}`:""}</span><span class="s">${esc(ls.map(l=>l.item).filter(Boolean).slice(0,3).join(", ").slice(0,150))}</span></button>`; }),"No new quotes came in.")}
+    ${B.changes.length?sec("Price changes",B.changes.length,cap(B.changes,10,({q,l,c})=>`<button class="brow" data-bopen="${esc(q.supplierId)}"><span class="t">${esc(String(l.item||"").slice(0,70))}</span><span class="b ${c.pct>0?"up":"down"}">${money(c.prev,c.cur)} → ${money(l.price,q.currency||"USD")} (${c.pct>0?"+":""}${c.pct.toFixed(1)}%)</span><span class="s">${esc(B.nm(q.supplierId))} · was quoted ${esc(c.date)}</span></button>`),""):""}
+    ${B.nudge.length?sec("Worth a nudge",B.nudge.length,cap(B.nudge,8,({s,r})=>`<button class="brow" data-bopen="${esc(s.id)}"><span class="t">${esc(s.company||"Factory")}</span><span class="b">${r.d}d no reply</span><span class="s">${esc(String(s.replyNote||"").slice(0,120))}</span></button>`),""):""}
+    ${B.newS.length?sec("New factories",B.newS.length,cap(B.newS,8,s=>`<button class="brow" data-bopen="${esc(s.id)}"><span class="t">${esc(s.company||"Factory")}</span><span class="b">${srcOf(s).join(", ")}</span><span class="s">${esc(String(s.products||"").slice(0,120))}</span></button>`),""):""}
+  </div>`,body=>{ wireOrders(body); body.addEventListener("click",e=>{ const b=e.target.closest("[data-bopen]"); if(b) openFactory(b.dataset.bopen); }); });
+  try{ localStorage.setItem("sb-brief-day",today()); }catch(e){}
+}
+function lastNote(s){ const m=String(s.notes||"").trim().split(/\n(?=\[)/).pop()||""; return m.replace(/^\[[^\]]*\]\s*/,""); }
+
+/* ---------- programs ---------- */
+function openPrograms(){
+  const P=allProjects().map(p=>{ const fs=[...S.sup.values()].filter(s=>arr(s.projects).includes(p)); const ids=new Set(fs.map(s=>s.id)); return {p,fs,ids,items:S.quotes.filter(q=>ids.has(q.supplierId)).reduce((n,q)=>n+arr(q.lines).length,0),me:fs.filter(s=>s.replyWho==="me").length,samples:S.samples.filter(x=>ids.has(x.supplierId)).length,orders:arr(S.orders).filter(o=>ids.has(o.supplierId)&&orderOpen(o)).length}; }).sort((a,b)=>b.fs.length-a.fs.length);
+  openSheet("Programs",`<p class="note" style="margin:0">One page per program. To put a factory in a program, open the factory, tap Edit, and add it under Projects.</p><div class="brief"><div>${P.map(x=>`<button class="brow" data-prog="${esc(x.p)}"><span class="t">${esc(x.p)}</span><span class="b ${x.me?"soon":""}">${x.me?`${x.me} waiting on you`:""}</span><span class="s">${x.fs.length} factor${x.fs.length===1?"y":"ies"} · ${x.items.toLocaleString()} quoted items · ${x.samples} sample${x.samples===1?"":"s"} · ${x.orders} open order${x.orders===1?"":"s"}</span></button>`).join("")}</div></div>`,body=>{
+    body.addEventListener("click",e=>{ const b=e.target.closest("[data-prog]"); if(b) openProgram(b.dataset.prog); }); }); }
+function openProgram(p){
+  const fs=[...S.sup.values()].filter(s=>arr(s.projects).includes(p)).sort((a,b)=>String(a.company||"").localeCompare(String(b.company||""))); const ids=new Set(fs.map(s=>s.id));
+  const me=fs.filter(s=>s.replyWho==="me"), smp=S.samples.filter(x=>ids.has(x.supplierId)), ords=arr(S.orders).filter(o=>ids.has(o.supplierId));
+  const best=[]; for(const q of S.quotes){ if(!ids.has(q.supplierId)) continue; for(const l of arr(q.lines)){ if(num(l.price)!=null) best.push({q,l}); } } best.sort((a,b)=>String(b.q.date||"").localeCompare(String(a.q.date||"")));
+  openSheet(p,`<div class="row"><button class="btn sm" id="pgback">‹ All programs</button><button class="btn sm" id="pgfac">Show these factories in the list</button></div><div class="brief">
+    ${me.length?`<div><h3>Waiting on you <span class="n">${me.length}</span></h3>${me.map(s=>`<button class="brow" data-bopen="${esc(s.id)}"><span class="t">${esc(s.company||"Factory")}</span><span class="b soon">${esc((replyState(s)||{}).txt||"")}</span><span class="s">${esc(lastNote(s).slice(0,140))}</span></button>`).join("")}</div>`:""}
+    <div><h3>Orders <span class="n">${ords.length}</span></h3>${ords.map(orderRow).join("")||`<div class="note">No orders for this program.</div>`}</div>
+    <div><h3>Samples <span class="n">${smp.length}</span></h3>${smp.slice(0,12).map(x=>`<button class="brow" data-bopen="${esc(x.supplierId)}"><span class="t">${esc(x.item||"Sample")}</span><span class="b">${esc(x.result?`Test: ${x.result}`:x.status||"Requested")}</span><span class="s">${esc(S.sup.get(x.supplierId)?.company||"")}</span></button>`).join("")||`<div class="note">No samples for this program.</div>`}</div>
+    <div><h3>Latest quotes <span class="n">${best.length} items</span></h3>${best.slice(0,12).map(({q,l})=>`<button class="brow" data-bopen="${esc(q.supplierId)}"><span class="t">${esc(String(l.item||"").slice(0,70))}</span><span class="b">${money(l.price,q.currency||"USD")} ${esc(q.incoterm||"")}</span><span class="s">${esc(S.sup.get(q.supplierId)?.company||"")} · ${esc(q.date||"")}</span></button>`).join("")||`<div class="note">No quotes yet.</div>`}</div>
+    <div><h3>Factories <span class="n">${fs.length}</span></h3>${fs.map(s=>`<button class="brow" data-bopen="${esc(s.id)}"><span class="t">${esc(s.company||s.companyChinese||"Factory")}</span><span class="b">${quotesFor(s.id).length?`${quotesFor(s.id).length} quote${quotesFor(s.id).length===1?"":"s"}`:""}</span><span class="s">${esc(String(s.products||"").slice(0,120))}</span></button>`).join("")||`<div class="note">No factories tagged with this program yet.</div>`}</div></div>`,body=>{
+    wireOrders(body); body.querySelector("#pgback").onclick=openPrograms;
+    body.querySelector("#pgfac").onclick=()=>{ S.proj=p; closeSheet(); const b=document.getElementById("v-f"); if(b) b.click(); else render(); };
+    body.addEventListener("click",e=>{ const b=e.target.closest("[data-bopen]"); if(b) openFactory(b.dataset.bopen); }); }); }
+
+/* ---------- trade show mode ---------- */
+function openTradeShow(){
+  let show="", cardImgs=[], prodImg=null, busy=false; try{ show=localStorage.getItem("sb-show")||""; }catch(e){}
+  const todays=()=>[...S.sup.values()].filter(s=>s.metAt&&s.metAt===show&&num(s.createdAt)>=Date.now()-20*36e5).sort((a,b)=>b.createdAt-a.createdAt);
+  openSheet("Trade show mode",`<p class="note" style="margin:0">One booth at a time: photograph the card, photograph the product, type the booth price. It saves the factory and the quote together.</p>
+    <div class="grid2"><div class="field"><label class="label" for="ts-show">Show</label><input id="ts-show" value="${esc(show)}" placeholder="CES 2027"></div>
+      <div class="field"><label class="label" for="ts-booth">Booth</label><input id="ts-booth" placeholder="30226"></div></div>
+    <div class="row"><label class="btn sm">📇 Card photo<input type="file" id="ts-card" accept="image/*" capture="environment" hidden></label><label class="btn sm">📦 Product photo<input type="file" id="ts-prod" accept="image/*" capture="environment" hidden></label><span class="note" id="ts-ph"></span></div>
+    <div class="field"><label class="label" for="ts-co">Company</label><input id="ts-co" placeholder="Filled in from the card when it can be read"></div>
+    <div class="grid2"><div class="field"><label class="label" for="ts-name">Contact</label><input id="ts-name"></div>
+      <div class="field"><label class="label" for="ts-wx">WeChat / email / phone</label><input id="ts-wx"></div></div>
+    <div class="field"><label class="label" for="ts-item">Product</label><input id="ts-item" placeholder="What are they showing you?"></div>
+    <div class="grid2"><div class="field"><label class="label" for="ts-price">Booth price (USD)</label><input id="ts-price" inputmode="decimal"></div>
+      <div class="field"><label class="label" for="ts-moq">MOQ</label><input id="ts-moq" inputmode="numeric"></div>
+      <div class="field"><label class="label" for="ts-term">Trade term</label><select id="ts-term"><option value="">Not stated</option><option>FOB</option><option>EXW</option></select></div>
+      <div class="field"><label class="label" for="ts-prog">Program</label><select id="ts-prog"><option value="">None</option>${allProjects().map(p=>`<option>${esc(p)}</option>`).join("")}</select></div></div>
+    <div class="field"><label class="label" for="ts-notes">Notes</label><textarea id="ts-notes" placeholder="What you talked about, lead time, samples promised…"></textarea></div>
+    <div class="row"><button class="btn primary" id="ts-save">Save booth</button><span class="status" id="ts-msg"></span></div>
+    <div class="label">Saved at this show today</div><div id="ts-list"></div>`,body=>{
+    const g=id=>body.querySelector(id), msg=g("#ts-msg"), ph=g("#ts-ph");
+    const drawPh=()=>{ ph.textContent=[cardImgs.length?`${cardImgs.length} card photo${cardImgs.length===1?"":"s"}`:"",prodImg?"product photo":""].filter(Boolean).join(" · "); };
+    const drawList=()=>{ show=g("#ts-show").value.trim(); const L=todays(); g("#ts-list").innerHTML=L.map(s=>`<button class="brow" data-bopen="${esc(s.id)}"><span class="t">${esc(s.company||"Factory")}</span><span class="b">${s.booth?`Booth ${esc(s.booth)}`:""}</span><span class="s">${esc(String(s.products||"").slice(0,100))}</span></button>`).join("")||`<div class="note">Nothing saved yet.</div>`; };
+    drawList(); g("#ts-show").addEventListener("change",()=>{ try{ localStorage.setItem("sb-show",g("#ts-show").value.trim()); }catch(e){} drawList(); });
+    g("#ts-card").addEventListener("change",async e=>{ const f=e.target.files[0]; if(!f) return; const b=await shrink(f,1600); cardImgs.push(b); drawPh();
+      if(sample&&cardImgs.length<=2){ msg.className="status"; msg.textContent="Reading the card…"; try{ const r=await readCardSafe(cardImgs); if(r){ if(r.company&&!g("#ts-co").value) g("#ts-co").value=r.company; if(r.contactName&&!g("#ts-name").value) g("#ts-name").value=r.contactName; const c=[r.wechat,arr(r.emails)[0],arr(r.phones)[0]].filter(Boolean)[0]; if(c&&!g("#ts-wx").value) g("#ts-wx").value=c; body._card=r; } msg.textContent="Card read. Check the details."; }catch(err){ msg.textContent="Couldn't read the card. Type the company in."; } } e.target.value=""; });
+    g("#ts-prod").addEventListener("change",async e=>{ const f=e.target.files[0]; if(!f) return; prodImg=await shrink(f,1200); drawPh(); e.target.value=""; });
+    body.addEventListener("click",e=>{ const b=e.target.closest("[data-bopen]"); if(b) openFactory(b.dataset.bopen); });
+    g("#ts-save").onclick=async()=>{ if(busy) return; const v=id=>g(id).value.trim(); show=v("#ts-show");
+      if(!v("#ts-co")){ msg.className="status err"; msg.textContent="Add the company name."; return; }
+      if(!db||!canWrite){ msg.className="status err"; msg.textContent="Can't save from this sign-in."; return; }
+      busy=true; g("#ts-save").disabled=true; msg.className="status"; msg.textContent="Saving…";
+      try{ const r=body._card||{}, now=Date.now(), cards=[];
+        if(assets) for(const b of cardImgs){ const up=await assets.upload(b); cards.push({file:up.id,label:"Card",source:"Added "+today(),addedAt:now}); }
+        const contact=v("#ts-wx"), isMail=/@/.test(contact), isPhone=/^[+\d][\d\s\-()]{6,}$/.test(contact);
+        const sdoc={company:v("#ts-co"),companyChinese:String(r.companyChinese||""),contactName:v("#ts-name"),title:String(r.title||""),emails:[...new Set([...(isMail?[contact]:[]),...arr(r.emails).map(String)])],phones:[...new Set([...(isPhone?[contact]:[]),...arr(r.phones).map(String)])],wechat:!isMail&&!isPhone?contact:String(r.wechat||""),whatsapp:String(r.whatsapp||""),website:String(r.website||""),address:String(r.address||""),city:String(r.city||""),province:String(r.province||""),country:String(r.country||"China"),products:v("#ts-item")||String(r.products||""),categories:arr(r.categories).map(String),projects:v("#ts-prog")?[v("#ts-prog")]:[],metAt:show,booth:v("#ts-booth"),notes:v("#ts-notes")?`[Trade show ${today()}] ${v("#ts-notes")}`:"",source:"trade-show",sources:["Trade show"],cards,lastContact:today(),createdAt:now,updatedAt:now};
+        const sref=db.collection("suppliers").doc(); await sref.set(sdoc);
+        if(v("#ts-item")&&v("#ts-price")){ let img=""; if(prodImg&&assets){ const up=await assets.upload(prodImg); img=blobUrl(up.id); }
+          await db.collection("quotes").doc().set({supplierId:sref.id,date:today(),currency:"USD",incoterm:v("#ts-term"),port:"",source:"Trade show",leadTime:"",validUntil:"",notes:`Booth price at ${show||"a trade show"}${v("#ts-booth")?`, booth ${v("#ts-booth")}`:""}. Verbal price, not a written quote.`,lines:[{item:v("#ts-item"),sku:"",price:v("#ts-price"),moq:v("#ts-moq"),unit:"pc",...(img?{img}:{})}],landed:{containerCost:"",dutyPct:"",freightPerUnit:"",otherPerUnit:"",tariffPct:""},createdAt:now,updatedAt:now}); }
+        cardImgs=[]; prodImg=null; body._card=null; ["#ts-co","#ts-name","#ts-wx","#ts-item","#ts-price","#ts-moq","#ts-notes","#ts-booth"].forEach(i=>g(i).value=""); drawPh();
+        msg.className="status ok"; msg.textContent="Saved. Ready for the next booth."; setTimeout(drawList,400);
+      }catch(e){ msg.className="status err"; msg.textContent="Couldn't save ("+(e.code||e.message||"error")+"). Try again."; }
+      busy=false; g("#ts-save").disabled=false; };
+  }); }
 function closeSheet(){ $("#sheetRoot").innerHTML=""; sheetClose&&sheetClose(); sheetClose=null; }
 document.addEventListener("keydown",e=>{ if(e.key!=="Escape") return; if($("#viewerRoot").firstChild){ closeViewer(); return; } if($("#scrim")) closeSheet(); });
 
@@ -1991,7 +2154,7 @@ function openFactory(id){
     <div class="tags">${srcBadges(s)}${arr(s.categories).map(c=>`<span class="tag">${esc(c)}</span>`).join("")||`<span class="note">No category yet</span>`}${arr(s.projects).map(p=>`<span class="tag proj">${esc(p)}</span>`).join("")}${s.rating?`<span class="stars">${stars(s.rating)}</span>`:""}</div></div></div>
     ${s.followUp?`<div class="followbox ${followState(s)?.cls||""}"><div><strong>${esc(followState(s)?.txt||"")}</strong>${s.followNote?`<div>${esc(s.followNote)}</div>`:""}</div>${canWrite?`<div class="row"><button class="btn sm" id="fu-done">Done</button><button class="btn sm ghost" id="fu-week">+1 week</button></div>`:""}</div>`:""}
     ${replyBox(s)}
-    <div class="row">${sample?`<button class="btn sm" id="askfac">💬 Ask about this factory</button>`:""}<button class="btn sm" id="qrc">Save to phone contacts</button>${canWrite?`<button class="btn sm" id="rfqb">Make RFQ${rfqsFor(id).filter(r=>r.kind!=="sample").length?` · ${rfqsFor(id).filter(r=>r.kind!=="sample").length} saved`:""}</button><button class="btn sm" id="smpb">Sample request${rfqsFor(id).filter(r=>r.kind==="sample").length?` · ${rfqsFor(id).filter(r=>r.kind==="sample").length} saved`:""}</button>`:""}${sample?`<button class="btn sm" id="msg">Write a message</button>`:""}${canWrite&&!s.followUp?`<button class="btn sm ghost" id="fu-set">Set follow-up</button>`:""}</div>
+    ${arr(S.orders).filter(o=>o.supplierId===id).length?`<div class="sec"><div class="label">Orders</div>${arr(S.orders).filter(o=>o.supplierId===id).map(orderRow).join("")}</div>`:""}<div class="row">${canWrite?`<button class="btn sm" id="facorder">📦 Add order</button>`:""}${sample?`<button class="btn sm" id="askfac">💬 Ask about this factory</button>`:""}<button class="btn sm" id="qrc">Save to phone contacts</button>${canWrite?`<button class="btn sm" id="rfqb">Make RFQ${rfqsFor(id).filter(r=>r.kind!=="sample").length?` · ${rfqsFor(id).filter(r=>r.kind!=="sample").length} saved`:""}</button><button class="btn sm" id="smpb">Sample request${rfqsFor(id).filter(r=>r.kind==="sample").length?` · ${rfqsFor(id).filter(r=>r.kind==="sample").length} saved`:""}</button>`:""}${sample?`<button class="btn sm" id="msg">Write a message</button>`:""}${canWrite&&!s.followUp?`<button class="btn sm ghost" id="fu-set">Set follow-up</button>`:""}</div>
     ${chatLinks(s)}
     <dl class="kv">${kv.map(([k,v])=>`<dt>${k}</dt><dd>${arr(v).map(x=>`<span>${k==="Notes"?htsLinks(esc(x)):esc(x)}</span>${["Phone","Email","WeChat","WhatsApp"].includes(k)?`<button class="copy" data-copy="${esc(x)}">Copy</button>`:""}`).join("<br>")}</dd>`).join("")}</dl>
     ${cardSection(s)}
@@ -2033,6 +2196,7 @@ function openFactory(id){
     const mb=body.querySelector("#msg"); if(mb) mb.onclick=()=>openMessage(id);
     const rb=body.querySelector("#rfqb"); if(rb) rb.onclick=()=>openRfq(id); const sb2=body.querySelector("#smpb"); if(sb2) sb2.onclick=()=>openRfq(id,null,null,"sample");
     body.querySelector("#qrc")?.addEventListener("click",()=>openContactQR(id));
+    body.querySelector("#facorder")?.addEventListener("click",()=>openOrderForm(id,null)); wireOrders(body);
     body.querySelector("#askfac")?.addEventListener("click",()=>openAsk({label:name, text:String(body.innerText||"").replace(/[ \t]+/g," ").replace(/\n{2,}/g,"\n").slice(0,14000)}));
     body.querySelectorAll("[data-rdo]").forEach(b=>b.onclick=async()=>{ await setReply(id,b.dataset.rdo); setTimeout(()=>{ if(detailId===id) openFactory(id); },60); });
     body.querySelectorAll("[data-rdraft]").forEach(b=>b.onclick=()=>openMessage(id));
@@ -2310,7 +2474,7 @@ function tagPicker(prefix,label,options,selected){
   };
   return {html,mount,get:()=>[...sel]};
 }
-const DEFAULT_PROJECTS=["Hamilton Beach barware","Tie-down straps","Sporting goods","Water filter bottle"];
+const DEFAULT_PROJECTS=["Hamilton Beach barware","Tie-down straps","Sporting goods","Water filter bottle","Ross electronics","Love's lighting & aromatherapy","myCharge","Electronics Fall 2027"];
 function allProjects(){ const set=new Set(DEFAULT_PROJECTS); for(const s of S.sup.values()) arr(s.projects).forEach(p=>set.add(p)); return [...set]; }
 const stars=n=>{ n=Math.round(num(n)||0); return n?"★".repeat(n)+"☆".repeat(5-n):""; };
 function quoteExpiry(q){ if(!q.validUntil) return null; const t=Date.parse(q.validUntil); if(isNaN(t)) return null; const d=Math.ceil((t-Date.now())/864e5); return d<0?{cls:"exp",txt:"Expired"}:d<=14?{cls:"soon",txt:`Expires in ${d} day${d===1?"":"s"}`}:null; }
@@ -2350,7 +2514,7 @@ function renderDash(L,shown){
   const untagged=lines.filter(x=>!x.ty).length;
   const pipe=STATUSES.map(st=>[st,smp.filter(x=>(x.status||"Requested")===st).length]);
   const rel=t=>{ const d=Math.floor((now-t)/864e5); return d<=0?"today":d===1?"yesterday":`${d} days ago`; };
-  L.innerHTML=`<div class="dash"><div class="banner"><span>New to the Source Book? Watch the short tutorials, one topic per clip.</span><button class="btn sm" data-act="tutorials">🎬 Tutorials</button></div>
+  L.innerHTML=`<div class="dash"><div class="banner"><span><b>Morning brief.</b> ${(()=>{ const B=briefData(); return `${B.me.length} waiting on you · ${B.follow.length} follow-up${B.follow.length===1?"":"s"} due · ${B.orders.length} open order${B.orders.length===1?"":"s"} · ${B.newQ.length} new quote${B.newQ.length===1?"":"s"}`; })()}</span><button class="btn sm primary" data-act="brief">☀️ Open</button><button class="btn sm" data-act="orders">📦 Orders</button><button class="btn sm" data-act="programs">🗂 Programs</button></div><div class="banner"><span>New to the Source Book? Watch the short tutorials, one topic per clip.</span><button class="btn sm" data-act="tutorials">🎬 Tutorials</button></div>
     <div class="kpis">
       ${kpi(sups.length,"Factories",newWk.length?`+${newWk.length} this week`:"","f")}
       ${kpi(lines.length,"Quoted items",`${new Set(lines.map(x=>x.q.supplierId)).size} factories quoting`,"q")}
@@ -3381,6 +3545,7 @@ function sampleCard(x,inList){
   const body=`<div class="top"><div class="ttl">${esc(x.item||"Sample")}${inList&&sup?`<div class="note">${esc(sup.company||"")}</div>`:""}</div>
       ${inList||!canWrite?`<span class="st st-${st}">${st}</span>`:`<select data-sstat="${esc(x.id)}" aria-label="Sample status">${STATUSES.map(s=>`<option ${s===st?"selected":""}>${s}</option>`).join("")}</select>`}</div>
     ${meta?`<div class="note">${esc(meta)}</div>`:""}
+    ${x.result?`<div><span class="res-${esc(x.result.replace(/\s/g,""))}">Test: ${esc(x.result)}</span>${x.testedOn?` <span class="note">${esc(x.testedOn)}</span>`:""}${x.resultNote?` · ${esc(x.resultNote)}`:""}</div>`:((x.status==="Received")?`<div class="note">Not tested yet</div>`:"")}
     ${x.notes?`<div>${esc(x.notes)}</div>`:""}
     ${arr(x.photos).length?`<div class="photos">${x.photos.map(p=>inList?`<img src="${blobUrl(p)}" alt="Sample photo">`:`<a href="${blobUrl(p)}" data-name="${esc(x.item||"Sample")} photo"><img src="${blobUrl(p)}" alt="Sample photo"></a>`).join("")}</div>`:""}
     ${!inList&&canWrite?`<div class="row"><button class="btn sm ghost" data-edits="${esc(x.id)}">Edit / add photos</button></div>`:""}`;
@@ -3404,6 +3569,11 @@ function openSampleForm(supplierId, existing){
     </div>
     <div class="sec"><div class="label">Photos</div><div class="photos" id="sm-ph"></div>
       ${assets?`<label class="btn sm" style="justify-self:start">Add photos<input type="file" id="sm-f" accept="image/*" multiple hidden></label>`:`<span class="note">Photo storage isn't available in this view.</span>`}</div>
+    <div class="grid2">
+      <div class="field"><label class="label" for="sm-res">Test result</label><select id="sm-res">${["Not tested","Pass","Fail","Needs changes"].map(c=>`<option ${(x.result||"Not tested")===c?"selected":""}>${c}</option>`).join("")}</select></div>
+      <div class="field"><label class="label" for="sm-tested">Tested on</label><input type="date" id="sm-tested" value="${esc(x.testedOn||"")}"></div>
+    </div>
+    <div class="field"><label class="label" for="sm-resnote">What we thought</label><textarea id="sm-resnote" placeholder="Sound, build, fit, what to change, who tested it…">${esc(x.resultNote||"")}</textarea></div>
     <div class="field"><label class="label" for="sm-notes">Notes</label><textarea id="sm-notes" placeholder="Quality, finish, packaging, changes to request…">${esc(x.notes||"")}</textarea></div>
     <div class="row"><button class="btn primary" id="sm-save">${existing?"Save changes":"Save sample"}</button>${existing?`<button class="btn danger" id="sm-del">Delete</button>`:""}<span class="status" id="sm-msg"></span></div>
     <div id="sm-conf"></div>`;
@@ -3413,6 +3583,7 @@ function openSampleForm(supplierId, existing){
     drawPh();
     body.querySelector("#sm-f")?.addEventListener("change",async e=>{ for(const f of e.target.files) newFiles.push(await shrink(f,1200)); drawPh(); });
     const msg=body.querySelector("#sm-msg");
+    body.querySelector("#sm-res").onchange=e=>{ if(e.target.value!=="Not tested" && !body.querySelector("#sm-tested").value) body.querySelector("#sm-tested").value=today(); };
     body.querySelector("#sm-status").onchange=e=>{ if(e.target.value==="Received" && !body.querySelector("#sm-rec").value) body.querySelector("#sm-rec").value=today(); };
     body.querySelector("#sm-save").onclick=async()=>{
       const v=id=>body.querySelector(id).value.trim();
@@ -3420,7 +3591,7 @@ function openSampleForm(supplierId, existing){
       const btn=body.querySelector("#sm-save"); btn.disabled=true; msg.textContent="Saving…"; msg.className="status";
       try{
         for(const f of newFiles){ const up=await assets.upload(f); photos.push(up.id); }
-        const doc={...stripMeta(x), supplierId, item:v("#sm-item"), status:v("#sm-status"), requested:v("#sm-req"), received:v("#sm-rec"), cost:v("#sm-cost"), currency:v("#sm-cur"), tracking:v("#sm-trk"), notes:v("#sm-notes"), photos, updatedAt:Date.now()};
+        const doc={...stripMeta(x), supplierId, item:v("#sm-item"), status:v("#sm-status"), requested:v("#sm-req"), received:v("#sm-rec"), cost:v("#sm-cost"), currency:v("#sm-cur"), tracking:v("#sm-trk"), notes:v("#sm-notes"), result:v("#sm-res")==="Not tested"?"":v("#sm-res"), testedOn:v("#sm-tested")||(v("#sm-res")!=="Not tested"&&!x.testedOn?today():""), resultNote:v("#sm-resnote"), photos, updatedAt:Date.now()};
         if(!existing) doc.createdAt=Date.now();
         const ref=existing?db.doc("samples/"+x.id):db.collection("samples").doc();
         await ref.set(doc);
@@ -3485,6 +3656,9 @@ $("#list").addEventListener("click",e=>{
   const ts=e.target.closest("[data-tsort]"); if(ts){ const k=ts.dataset.tsort; S.tsort = S.tsort.k===k ? {k,dir:-S.tsort.dir} : {k,dir:["name","cat","src"].includes(k)?1:-1}; render(); return; }
   if(e.target.closest('[data-act="findsim"]')) return openFindSimilar();
   if(e.target.closest('[data-act="tutorials"]')) return openTutorials();
+  if(e.target.closest('[data-act="brief"]')) return openBrief();
+  if(e.target.closest('[data-act="orders"]')) return openOrders();
+  if(e.target.closest('[data-act="programs"]')) return openPrograms();
   if(e.target.closest('[data-act="settings"]')) return openSettings();
   if(e.target.closest('[data-act="tag"]')) return runTagging();
   if(e.target.closest('[data-act="rscan"]')) return runReplyScan();
@@ -4155,6 +4329,7 @@ render();
   db.collection("rfqs").onSnapshot(snap=>{ S.rfqs=snap.docs.map(x=>({id:x.id,...x.data()})); if(S.view==="rfq") render(); }, ()=>{});
   db.doc("settings/rfqblanks").onSnapshot(snap=>{ S.rfblanks=(snap.exists&&snap.data()?.list)||[]; if(S.view==="rfq") render(); }, ()=>{});
   db.collection("rfqlog").onSnapshot(snap=>{ S.rfqlog=snap.docs.map(x=>({id:x.id,...x.data()})); if(S.view==="rfq") render(); }, ()=>{});
+  db.collection("orders").onSnapshot(snap=>{ S.orders=snap.docs.map(x=>({id:x.id,...x.data()})); if(S.view==="h") render(); }, ()=>{});
   db.collection("samples").onSnapshot(snap=>{ S.samples=snap.docs.map(x=>({id:x.id,...x.data()})); render(); }, ()=>{});
   db.collection("storefinds").onSnapshot(snap=>{ S.finds=snap.docs.map(x=>({id:x.id,...x.data()})); const h=document.getElementById("simhist"); if(h) h.innerHTML=findHistHtml(); compRefresh(); }, ()=>{});
   db.collection("docs").onSnapshot(snap=>{ { const all=snap.docs.map(x=>({id:x.id,...x.data()})); S.docs=all.filter(d=>d.kind!=="media"); S.media=all.filter(d=>d.kind==="media"); } render(); if(detailId){ refreshDocs(detailId); refreshMedia(detailId); } }, ()=>{});
@@ -4171,6 +4346,7 @@ render();
     if(canWrite&&db){ const rb=document.createElement("button"); rb.className="btn sm"; rb.id="rfqnew"; rb.textContent="📝 Make RFQ"; rb.onclick=()=>openRfq(null); $(".brand").append(rb);
       const sb=document.createElement("button"); sb.className="btn sm"; sb.id="samplenew"; sb.textContent="📦 Sample request"; sb.onclick=()=>openRfq(null,null,null,"sample"); $(".brand").append(sb); }
     if(sample&&imgOK&&assets&&db){ const cs=document.createElement("button"); cs.className="btn sm"; cs.id="compshop"; cs.textContent="🛒 Comp shop"; cs.onclick=()=>openCompShop(); $(".brand").append(cs); }
+    if(!document.getElementById("briefbtn")){ for(const [id,label,fn] of [["briefbtn","☀️ Morning brief",openBrief],["ordersbtn","📦 Orders",openOrders],["progbtn","🗂 Programs",openPrograms],["showbtn","🎪 Trade show mode",openTradeShow]]){ const b=document.createElement("button"); b.className="btn sm"; b.id=id; b.textContent=label; b.onclick=()=>fn(); $(".brand").append(b); } }
     if(!document.getElementById("ptestbtn")){ const pb=document.createElement("button"); pb.className="btn sm ghost"; pb.id="ptestbtn"; pb.textContent="🧪 Phone test"; pb.onclick=openPhoneTest; $(".brand").append(pb); }
     if(!document.getElementById("tutbtn")){ const tu=document.createElement("button"); tu.className="btn sm"; tu.id="tutbtn"; tu.textContent="🎬 Tutorials"; tu.onclick=()=>openTutorials(); $(".brand").append(tu); }
     if(sample){ const ak=document.createElement("button"); ak.className="btn sm"; ak.id="askbtn"; ak.textContent="💬 Ask Claude"; ak.onclick=()=>openAsk(); drawAskBar(); $("#askbar").addEventListener("submit",e=>{ e.preventDefault(); const b=$("#askbarq"), q=b.value.trim(); if(!q) return; b.value=""; openAsk(askScope(),q); }); $(".brand").append(ak); }
