@@ -78,7 +78,9 @@ async function setupSW() {
     await c.put("auth", new Response(JSON.stringify({ token, owner: OWNER, repo: REPO, branch: BRANCH, api: API })));
     if (!navigator.serviceWorker.controller) {
       // first visit: the worker isn't controlling this page yet; reload once so images load through it
-      if (!sessionStorage.getItem("sb-sw-reload")) { sessionStorage.setItem("sb-sw-reload", "1"); location.reload(); await sleep(10000); }
+      // (also happens after a hard refresh, Ctrl+F5, which switches the worker off for that load)
+      const last = +sessionStorage.getItem("sb-sw-reload") || 0;
+      if (Date.now() - last > 20000) { sessionStorage.setItem("sb-sw-reload", String(Date.now())); location.reload(); await sleep(10000); }
     }
   } catch (e) { console.warn("service worker", e); }
 }
