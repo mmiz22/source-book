@@ -616,6 +616,7 @@ main .wrap{padding-bottom:150px}
 .srow{grid-template-columns:88px minmax(0,1fr) auto;box-shadow:none;border-radius:8px}
 .srow .who{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-weight:500;font-size:.92rem;line-height:1.3}
 .srow .what{font-size:.8rem}
+.qrow2 .pno{font-family:var(--mono);font-size:.74rem;color:var(--fg);-webkit-line-clamp:1}
 .srow:hover{box-shadow:none;background:var(--hover)}
 
 /* product grid: tiles with a large photo and price, used for search results and the Quotes tab */
@@ -760,7 +761,7 @@ details.rfg>summary:hover{background:var(--pane)}
       <div class="count" id="count">Loading…</div>
     </div>
     <div class="searchrow">
-      <input id="search" class="search" type="search" placeholder="Search products, factories, files" aria-label="Search products, factories, files and samples">
+      <input id="search" class="search" type="search" placeholder="Search products, part numbers, factories" aria-label="Search products, factories, files and samples">
       <button id="toolsbtn" type="button" aria-label="Tools menu" aria-haspopup="true" aria-expanded="false" title="Tools">＋</button>
       <div class="toolmenu" id="toolmenu" role="menu"></div>
       <div class="seg" role="group" aria-label="View">
@@ -1202,8 +1203,11 @@ const PHR=[[/power\s*-?\s*banks?/g,"powerbank"],[/ear\s*-?\s*buds?/g,"earbuds"],
   [/night\s*-?\s*lights?/g,"nightlight"],[/selfie\s*-?\s*sticks?/g,"selfiestick"],[/flash\s*-?\s*lights?/g,"flashlight"],[/smart\s*-?\s*watch(es)?/g,"smartwatch"],[/cell\s*-?\s*phones?/g,"cellphone"],[/blue\s*-\s*tooth/g,"bluetooth"]];
 function sNorm(t){ let x=String(t||"").toLowerCase(); for(const [re,to] of PHR) x=x.replace(re,to); return x; }
 function sTok(t){ return (sNorm(t).match(/[a-z0-9]+|[㐀-鿿]+/g)||[]).map(w=>{ if(SYNMAP.has(w)) return SYNMAP.get(w); if(w.length>3&&/[a-z]s$/.test(w)&&!/ss$/.test(w)){ const b=w.replace(/(ches|shes|xes)$/,m=>m.slice(0,-2)).replace(/ies$/,"y").replace(/s$/,""); return SYNMAP.get(b)||b; } return w; }); }
+const sCompact=t=>String(t||"").toLowerCase().replace(/[^a-z0-9|]+/g,"");
+/* part numbers: "ON1222", "on-1222" and "ON 1222" all find ON-1222; part of a number finds it too */
+function sPn(e,qc){ if(!qc) return 0; if(e.pn){ if(e.pn===qc||e.pn.split("|").includes(qc)) return 14; if(e.pn.includes(qc)) return 10; } if(e.ic&&qc.length>=4&&(/[a-z]/.test(qc)||qc.length>=6)&&e.ic.includes(qc)) return 7; return 0; }
 function sParse(q){ let t=" "+String(q||"").toLowerCase()+" ", min=null, max=null; const N="\\$?\\s*(\\d+(?:\\.\\d+)?)";
-  t=t.replace(new RegExp(N+"\\s*(?:-|–|to)\\s*"+N),(m,a,b)=>{ min=+a; max=+b; return " "; });
+  t=t.replace(new RegExp("(\\s)"+N+"\\s*(?:-|–|to)\\s*"+N+"(?=\\s)"),(m,sp,a,b)=>{ min=+a; max=+b; return " "; });
   t=t.replace(new RegExp("(?:under|below|less than|max|<=?|up to)\\s*"+N),(m,a)=>{ max=+a; return " "; });
   t=t.replace(new RegExp("(?:over|above|more than|min|>=?|at least)\\s*"+N),(m,a)=>{ min=+a; return " "; });
   return {toks:[...new Set(sTok(t))].filter(w=>w.length>1||/[㐀-鿿\d]/.test(w)), min, max}; }
@@ -1213,11 +1217,11 @@ let SIDX=null;
 function sIndex(){
   if(SIDX&&SIDX.q===S.quotes&&SIDX.s===S.sup.size&&SIDX.d===S.docs&&SIDX.m===S.samples&&SIDX.f===S.finds&&SIDX.p===S.ptypes) return SIDX;
   const vocab=new Set(), mk=(parts,head)=>{ const main=new Set(sTok(parts[0])), all=new Set(main); for(let i=1;i<parts.length;i++) sTok(parts[i]).forEach(w=>all.add(w)); all.forEach(w=>{ if(w.length>3) vocab.add(w); }); return {main,all,head:new Set(sTok(head||"")),raw:parts.filter(Boolean).join(" ").toLowerCase()}; };
-  const prods=[]; for(const q of S.quotes){ const sp=S.sup.get(q.supplierId); for(const l of arr(q.lines)){ if(!l||!l.item) continue; const ty=typeOf(l); prods.push({q,l,s:sp,t:ty&&!ty.a?ty.t:"",p:num(l.price),...mk([l.item+" "+(ty?.t||""),l.sku,l.note],(ty&&!ty.a&&!/^(other|item not named)$/i.test(ty.t))?ty.t:String(l.item).split(/[:;,(—]| - /)[0].slice(0,50))}); } }
+  const prods=[]; for(const q of S.quotes){ const sp=S.sup.get(q.supplierId); for(const l of arr(q.lines)){ if(!l||!l.item) continue; const ty=typeOf(l); prods.push({q,l,s:sp,t:ty&&!ty.a?ty.t:"",p:num(l.price),pn:sCompact(l.sku),ic:sCompact(l.item),...mk([l.item+" "+(ty?.t||""),l.sku,l.note],(ty&&!ty.a&&!/^(other|item not named)$/i.test(ty.t))?ty.t:String(l.item).split(/[:;,(—]| - /)[0].slice(0,50))}); } }
   const sups=[...S.sup.values()].map(x=>({s:x,...mk([[x.company,x.companyChinese,x.contactName].join(" "),x.products,arr(x.categories).join(" "),x.city,x.province,x.country,arr(x.projects).join(" "),x.metAt,x.wechat,arr(x.emails).join(" "),arr(x.phones).join(" "),x.notes,x.research?.summary,arr(x.research?.products).join(" ")])}));
   const docs=S.docs.map(d=>({d,...mk([d.name,docTypeOf(d),d.category,S.sup.get(d.supplierId)?.company])}));
   const samples=S.samples.map(x=>({x,...mk([x.item,x.tracking,x.notes,S.sup.get(x.supplierId)?.company])}));
-  const finds=arr(S.finds).map(x=>({x,...mk([[x.name,x.type,x.brand].join(" "),x.store,arr(x.features).join(" "),x.description])}));
+  const finds=arr(S.finds).map(x=>({x,pn:sCompact([x.model,x.barcode,x.itemNumber].join("|")),...mk([[x.name,x.type,x.brand].join(" "),x.store,arr(x.features).join(" "),x.description,x.model,x.barcode,x.itemNumber])}));
   return SIDX={q:S.quotes,s:S.sup.size,d:S.docs,m:S.samples,f:S.finds,p:S.ptypes,prods,sups,docs,samples,finds,vocab:[...vocab]};
 }
 function sScore(e,toks,alt){ let sc=0; for(const w of toks){ let b=0; const opts=[w,...(alt.get(w)||[])];
@@ -1227,9 +1231,10 @@ function sScore(e,toks,alt){ let sc=0; for(const w of toks){ let b=0; const opts
     if(!b) return 0; sc+=b; } return sc; }
 function sRun(q){ const I=sIndex(), P=sParse(q), alt=new Map(); if(!P.toks.length&&P.min==null&&P.max==null) return null;
   const inPrice=e=>(P.min==null||(e.p!=null&&e.p>=P.min))&&(P.max==null||(e.p!=null&&e.p<=P.max));
-  const go=()=>({prods:I.prods.map(e=>[P.toks.length?sScore(e,P.toks,alt):1,e]).filter(([sc,e])=>sc>0&&inPrice(e)),
+  const qc0=sCompact(q).replace(/\|/g,""), qc=(qc0.length>=3&&/\d/.test(qc0)&&!/\s(under|below|over|above|to|max|min)\s/i.test(" "+q+" "))?qc0:"";
+  const go=()=>({prods:I.prods.map(e=>{ const pn=sPn(e,qc); return [Math.max(pn,P.toks.length?sScore(e,P.toks,alt):(pn?0:1)),e,pn]; }).filter(([sc,e,pn])=>sc>0&&(pn||inPrice(e))).map(x=>[x[0],x[1]]),
     sups:P.toks.length?I.sups.map(e=>[sScore(e,P.toks,alt),e]).filter(x=>x[0]>0):[], docs:P.toks.length?I.docs.map(e=>[sScore(e,P.toks,alt),e]).filter(x=>x[0]>0):[],
-    samples:P.toks.length?I.samples.map(e=>[sScore(e,P.toks,alt),e]).filter(x=>x[0]>0):[], finds:P.toks.length?I.finds.map(e=>[sScore(e,P.toks,alt),e]).filter(x=>x[0]>0):[]});
+    samples:P.toks.length?I.samples.map(e=>[sScore(e,P.toks,alt),e]).filter(x=>x[0]>0):[], finds:P.toks.length||qc?I.finds.map(e=>[Math.max(sPn(e,qc),P.toks.length?sScore(e,P.toks,alt):0),e]).filter(x=>x[0]>0):[]});
   let R=go(), fixed=[];
   if(P.toks.length&&!(R.prods.length+R.sups.length+R.docs.length)){            // nothing: try each word with one or two typos forgiven
     for(const w of P.toks){ if(w.length<4||/\d/.test(w)) continue; const cap=w.length>=8?2:1; const near=I.vocab.map(v=>[sDist(w,v,cap),v]).filter(x=>x[0]<=cap).sort((a,b)=>a[0]-b[0]).slice(0,4).map(x=>x[1]); if(near.length){ alt.set(w,near); fixed.push(near[0]); } }
@@ -1283,6 +1288,7 @@ function renderSearch(L){
         <div class="who">${esc(e.l.item)}</div>
         <div class="nums"><span>${money(e.l.price,e.q.currency)}</span><span class="note" style="font-size:.7rem">${esc(e.q.incoterm||"")}</span></div>
         <div class="what">${esc(e.s?.company||e.s?.companyChinese||"Unknown factory")}</div>
+        ${e.l.sku?`<div class="what pno">Part # ${esc(e.l.sku)}</div>`:""}
         ${cmpBox(e.q,e.l)}
         <div class="meta2">${esc([e.t,e.l.moq?`MOQ ${e.l.moq}`:"",e.q.date].filter(Boolean).join(" · "))}${ppHtml(e.q,e.l)}</div></div>`,grid?48:30,"pgrid"),
     sec("f","Factories",top(R.sups),e=>{ const x=e.s, ini=(x.company||"?").replace(/[^A-Za-z0-9]/g,"").slice(0,2).toUpperCase()||"?", pic=x.cardFront||arr(x.cards)[0]?.file;
